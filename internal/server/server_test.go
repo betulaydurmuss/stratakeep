@@ -1,12 +1,15 @@
 package server
 
 import (
+	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/betulaydurmuss/stratakeep"
 	"github.com/betulaydurmuss/stratakeep/internal/vfs"
@@ -67,6 +70,8 @@ func answers(t *testing.T, s http.Handler, path, body string, code int, want ...
 func TestRead(t *testing.T) {
 	s := start(t, Options{Version: "v1"})
 	answers(t, s, "/api/meta", "", 200, `"version":"v1"`, `"title":"test"`, `"write":false`, `"random"`)
+	answers(t, s, "/api/events", "", 200, `"kind":"flush"`)
+	answers(t, s, "/api/events?after=1", "", 200, "[]")
 	answers(t, s, "/api/explain?key=key07", "", 200, `"found":true`, `"result":"value"`, `"level":-1`)
 	answers(t, s, "/api/explain?key64=bG9n/w==", "", 200, `"found":true`)
 	answers(t, s, "/api/explain?key64=!", "", 422)
@@ -86,6 +91,42 @@ func TestWrite(t *testing.T) {
 	answers(t, s, "/api/compact", `{}`, 200)
 	answers(t, s, "/api/write", `{`, 400, "cannot be read")
 	answers(t, s, "/api/write", `{"key":"`+strings.Repeat("a", maxBody)+`"}`, 413)
+}
+
+func TestLive(t *testing.T) {
+	s := start(t, Options{})
+	web := httptest.NewServer(s)
+	defer web.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	r, _ := http.NewRequestWithContext(ctx, http.MethodGet, web.URL+"/api/live", http.NoBody)
+	res, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	lines := bufio.NewScanner(res.Body)
+	lines.Buffer(nil, 1<<20)
+	next := func() string {
+		for lines.Scan() {
+			if line, ok := strings.CutPrefix(lines.Text(), "data: "); ok {
+				return line
+			}
+		}
+		return ""
+	}
+	if line := next(); !strings.Contains(line, `"seq":101`) {
+		t.Error(line)
+	}
+	_ = s.opt.DB.Put([]byte("more"), nil)
+	if line := next(); !strings.Contains(line, `"seq":102`) {
+		t.Error(line)
+	}
+	s.Stop()
+	s.Stop()
+	if line := next(); line != "" || ctx.Err() != nil {
+		t.Error("the stream goes on", line)
+	}
 }
 
 func TestGuard(t *testing.T) {

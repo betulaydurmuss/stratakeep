@@ -4,8 +4,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/betulaydurmuss/stratakeep"
 	"github.com/betulaydurmuss/stratakeep/internal/bench"
@@ -43,6 +46,45 @@ func (s *Server) meta(w http.ResponseWriter, _ *http.Request) {
 		"version": s.opt.Version, "title": s.opt.Title, "write": s.opt.Write,
 		"recovered": s.opt.DB.Recovered(), "loads": bench.Workloads,
 	})
+}
+
+// live streams the state of the store whenever it changes.
+func (s *Server) live(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	out := http.NewResponseController(w)
+	tick := time.NewTicker(400 * time.Millisecond)
+	defer tick.Stop()
+	var last []byte
+	for quiet := 0; ; quiet++ {
+		now, err := json.Marshal(s.opt.DB.Stats())
+		if err != nil {
+			return
+		}
+		text := ""
+		switch {
+		case string(now) != string(last):
+			last, text, quiet = now, fmt.Sprintf("data: %s\n\n", now), 0
+		case quiet > 40:
+			text, quiet = ": still here\n\n", 0
+		}
+		if text != "" {
+			if _, err := w.Write([]byte(text)); err != nil || out.Flush() != nil {
+				return
+			}
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-s.stop:
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+func (s *Server) events(w http.ResponseWriter, r *http.Request) {
+	after, _ := strconv.ParseUint(r.URL.Query().Get("after"), 10, 64)
+	writeJSON(w, http.StatusOK, s.opt.DB.Events(after))
 }
 
 // keyParam reads a key from the address: as text, or with 64 behind the name

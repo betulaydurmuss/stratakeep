@@ -58,6 +58,8 @@ func New(opt Options) *Server {
 		_, _ = w.Write([]byte("ok\n"))
 	})
 	s.mux.Handle("GET /api/meta", s.guard(s.meta))
+	s.mux.Handle("GET /api/live", s.guard(s.live))
+	s.mux.Handle("GET /api/events", s.guard(s.events))
 	s.mux.Handle("GET /api/explain", s.guard(s.explain))
 	s.mux.Handle("POST /api/write", s.guard(s.write))
 	s.mux.Handle("POST /api/compact", s.guard(s.compact))
