@@ -59,3 +59,41 @@ func Tables(w io.Writer, format string, s stratakeep.Stats) error {
 	table(&b, format, []string{"Table", "Level", "Run", "Size", "Entries", "Deletions", "First key", "Last key"}, rows)
 	return finish(w, &b)
 }
+
+var results = map[string]string{
+	stratakeep.StepValue: "found", stratakeep.StepDeleted: "found a deletion", stratakeep.StepRange: "no table there reaches over the key",
+	stratakeep.StepFilter: "the filter says no", stratakeep.StepMissing: "not there",
+}
+
+// Path writes the way of a lookup.
+func Path(w io.Writer, format string, key []byte, p stratakeep.Path) error {
+	if format == JSON {
+		return writeJSON(w, p)
+	}
+	var b strings.Builder
+	answer := "is not there"
+	if p.Found {
+		answer = "has a value of " + Bytes(int64(len(p.Value)))
+	}
+	heading(&b, format, 1, fmt.Sprintf("%s %s, %s, %s", short(Name(key), 60), answer, plural(len(p.Steps), "place"), ms(p.Took)))
+	var rows [][]string
+	for _, s := range p.Steps {
+		place, t, blocks := "memory", "-", "-"
+		if s.Level >= 0 {
+			place, blocks = fmt.Sprintf("level %d, run %d", s.Level, s.Run), num(s.Blocks)
+			if s.Cached > 0 {
+				blocks += " from the cache"
+			}
+		}
+		if s.Table > 0 {
+			t = num(s.Table)
+		}
+		what := results[s.Result]
+		if s.Seq > 0 {
+			what += fmt.Sprintf(", write %d", s.Seq)
+		}
+		rows = append(rows, []string{place, t, what, blocks})
+	}
+	table(&b, format, []string{"Place", "Table", "Result", "Blocks"}, rows)
+	return finish(w, &b)
+}

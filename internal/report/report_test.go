@@ -75,6 +75,15 @@ func TestTables(t *testing.T) {
 	writes(t, func(w io.Writer, f string) error { return Tables(w, f, stats()) }, "1 table", "12", "aa", `x00"`)
 }
 
+func TestPath(t *testing.T) {
+	p := stratakeep.Path{Found: true, Value: []byte("abc"), Steps: []stratakeep.Step{
+		{Level: -1, Result: stratakeep.StepMissing}, {Level: 0, Run: 5, Table: 5, Result: stratakeep.StepFilter},
+		{Level: 1, Run: 9, Table: 12, Result: stratakeep.StepValue, Blocks: 1, Cached: 1, Seq: 4},
+	}}
+	writes(t, func(w io.Writer, f string) error { return Path(w, f, []byte("k"), p) }, "k has a value of 3 B, 3 places", "the filter says no", "found, write 4", "1 from the cache", "level 1, run 9")
+	writes(t, func(w io.Writer, f string) error { return Path(w, f, []byte("k"), stratakeep.Path{}) }, "k is not there")
+}
+
 type full struct{}
 
 func (full) Write([]byte) (int, error) { return 0, errors.New("disk full") }
