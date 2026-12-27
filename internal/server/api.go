@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -107,10 +108,56 @@ func (s *Server) explain(w http.ResponseWriter, r *http.Request) {
 	answer(w, map[string]any{"key": k, "path": p}, err)
 }
 
+type pair struct {
+	Key   []byte `json:"key"`
+	Value []byte `json:"value"`
+	// Size is that of the whole value, which may be cut.
+	Size int `json:"size"`
+}
+
 const (
 	pageKeys  = 30
 	showValue = 2000
 )
+
+// keys returns a page of keys with a prefix: those after a key, or with back
+// those before it.
+func (s *Server) keys(w http.ResponseWriter, r *http.Request) {
+	prefix, err := keyParam(r, "prefix")
+	at, err2 := keyParam(r, "at")
+	if err = errors.Join(err, err2); err != nil {
+		answer(w, nil, err)
+		return
+	}
+	back := r.URL.Query().Get("back") != ""
+	lower, upper := stratakeep.Prefix(prefix)
+	if len(at) > 0 {
+		if back {
+			upper = at
+		} else {
+			lower = append(slices.Clone(at), 0)
+		}
+	}
+	it, err := s.opt.DB.Iter(lower, upper)
+	if err != nil {
+		answer(w, nil, err)
+		return
+	}
+	start, step := it.First, it.Next
+	if back {
+		start, step = it.Last, it.Prev
+	}
+	list := []pair{}
+	for start(); it.Valid() && len(list) < pageKeys; step() {
+		v := it.Value()
+		list = append(list, pair{it.Key(), v[:min(len(v), showValue)], len(v)})
+	}
+	more := it.Valid()
+	if back {
+		slices.Reverse(list)
+	}
+	answer(w, map[string]any{"keys": list, "more": more}, it.Close())
+}
 
 // may reports whether the store can be changed, and says so if not.
 func (s *Server) may(w http.ResponseWriter) bool {

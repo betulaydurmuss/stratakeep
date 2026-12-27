@@ -61,6 +61,7 @@ func New(opt Options) *Server {
 	s.mux.Handle("GET /api/live", s.guard(s.live))
 	s.mux.Handle("GET /api/events", s.guard(s.events))
 	s.mux.Handle("GET /api/explain", s.guard(s.explain))
+	s.mux.Handle("GET /api/keys", s.guard(s.keys))
 	s.mux.Handle("POST /api/write", s.guard(s.write))
 	s.mux.Handle("POST /api/compact", s.guard(s.compact))
 	s.mux.Handle("GET /", uiHandler())

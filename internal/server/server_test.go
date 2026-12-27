@@ -79,6 +79,34 @@ func TestRead(t *testing.T) {
 	answers(t, s, "/", "", 200, "stratakeep")
 }
 
+func TestKeys(t *testing.T) {
+	s := start(t, Options{})
+	page := func(q string) (first, last string, n int, more bool) {
+		t.Helper()
+		var x struct {
+			Keys []pair
+			More bool
+		}
+		code, text := send(t, s, "/api/keys?"+q, "", nil)
+		if err := json.Unmarshal([]byte(text), &x); err != nil || code != 200 {
+			t.Fatal(code, err)
+		}
+		if n = len(x.Keys); n == 0 {
+			return "", "", 0, x.More
+		}
+		return string(x.Keys[0].Key), string(x.Keys[n-1].Key), n, x.More
+	}
+	for q, want := range map[string]string{
+		"": "key00 key29 30 true", "prefix=key9": "key90 key99 10 false", "prefix=key&at=key29": "key30 key59 30 true",
+		"prefix=key&at=key40&back=1": "key10 key39 30 true", "at=key05&back=1": "key00 key04 5 false", "at=key98": "key99 log\xff 2 false", "prefix=x": "  0 false",
+	} {
+		first, last, n, more := page(q)
+		if got := fmt.Sprint(first, " ", last, " ", n, " ", more); got != want {
+			t.Errorf("%s: %q, want %q", q, got, want)
+		}
+	}
+}
+
 func TestWrite(t *testing.T) {
 	s := start(t, Options{})
 	answers(t, s, "/api/write", `{"key":"YQ=="}`, 403, "without -write")
