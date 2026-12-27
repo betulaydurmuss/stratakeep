@@ -77,7 +77,7 @@ func TestBasics(t *testing.T) {
 		t.Error("opened twice", err)
 	}
 	ok(t, db.Close())
-	for _, err := range []error{db.Close(), db.Put(nil, nil), db.Flush()} {
+	for _, err := range []error{db.Close(), db.Put(nil, nil), db.Flush(), db.Settle()} {
 		if !errors.Is(err, ErrClosed) {
 			t.Error(err)
 		}

@@ -407,3 +407,13 @@ func closedIf(closed bool) error {
 	}
 	return nil
 }
+
+// Settle returns when there is nothing left to do in the background.
+func (db *DB) Settle() error {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	if !db.wait(func() bool { return len(db.waiting) == 0 && db.pick(true) == nil }) {
+		return errors.Join(db.failed, closedIf(db.closed))
+	}
+	return nil
+}
