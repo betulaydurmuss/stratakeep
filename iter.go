@@ -2,6 +2,7 @@ package stratakeep
 
 import (
 	"bytes"
+	"errors"
 
 	"github.com/betulaydurmuss/stratakeep/internal/key"
 	"github.com/betulaydurmuss/stratakeep/internal/merge"
@@ -165,4 +166,42 @@ func (i *Iter) back() {
 		}
 		i.it.SeekLT(key.Make(user, key.MaxSeq, key.Set))
 	}
+}
+
+// ErrStop can be returned by the function that Scan calls to end the scan.
+var ErrStop = errors.New("stop")
+
+// Scan calls f with every key from lower up to, but without, upper.
+func (db *DB) Scan(lower, upper []byte, f func(k, value []byte) error) error {
+	return scan(db, lower, upper, f)
+}
+
+func scan(db *DB, lower, upper []byte, f func(k, value []byte) error) error {
+	it, err := db.iter(lower, upper)
+	if err != nil {
+		return err
+	}
+	for it.First(); it.Valid(); it.Next() {
+		if err := f(it.Key(), it.Value()); err != nil {
+			_ = it.Close()
+			if errors.Is(err, ErrStop) {
+				return nil
+			}
+			return err
+		}
+	}
+	return it.Close()
+}
+
+// Prefix returns the limits for all keys that start with p.
+func Prefix(p []byte) (lower, upper []byte) {
+	upper = bytes.Clone(p)
+	for len(upper) > 0 && upper[len(upper)-1] == 0xff {
+		upper = upper[:len(upper)-1]
+	}
+	if len(upper) == 0 {
+		return p, nil
+	}
+	upper[len(upper)-1]++
+	return p, upper
 }

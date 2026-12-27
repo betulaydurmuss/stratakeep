@@ -94,3 +94,29 @@ func TestIterEnds(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestScan(t *testing.T) {
+	db := memory(t, nil)
+	for _, k := range []string{"a", "b/1", "b/2", "b\xff", "c", "\xff\xff", "\xff\xffz"} {
+		ok(t, db.Put([]byte(k), nil))
+	}
+	for prefix, want := range map[string]string{"b/": `["b/1" "b/2"]`, "b": `["b/1" "b/2" "b\xff"]`, "b\xff": `["b\xff"]`, "\xff\xff": `["\xff\xff" "\xff\xffz"]`, "x": "[]"} {
+		var got []string
+		lower, upper := Prefix([]byte(prefix))
+		ok(t, db.Scan(lower, upper, func(k, _ []byte) error { got = append(got, string(k)); return nil }))
+		if fmt.Sprintf("%q", got) != want {
+			t.Errorf("%q: %q", prefix, got)
+		}
+	}
+	n := 0
+	ok(t, db.Scan(nil, nil, func(_, _ []byte) error {
+		if n++; n == 2 {
+			return ErrStop
+		}
+		return nil
+	}))
+	broken := errors.New("broken")
+	if err := db.Scan(nil, nil, func(_, _ []byte) error { return broken }); n != 2 || !errors.Is(err, broken) {
+		t.Error(n, err)
+	}
+}

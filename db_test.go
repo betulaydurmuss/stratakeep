@@ -157,3 +157,29 @@ func (m model) step(t *testing.T, db *DB, r *rand.Rand, keys int) {
 	}
 	ok(t, db.Write(&b))
 }
+
+// same compares a store or a snapshot with the model, key by key and in order.
+func (m model) same(t *testing.T, src interface {
+	Get([]byte) ([]byte, error)
+	Scan(lower, upper []byte, f func(k, v []byte) error) error
+}, keys int) {
+	t.Helper()
+	for i := range keys {
+		if v, there := m[name(i)]; there {
+			want(t, src.Get, name(i), v)
+		} else {
+			gone(t, src.Get, name(i))
+		}
+	}
+	n, last := 0, ""
+	ok(t, src.Scan(nil, nil, func(k, v []byte) error {
+		if m[string(k)] != string(v) || string(k) <= last {
+			return fmt.Errorf("scan has %q after %q as %q", k, last, v)
+		}
+		n, last = n+1, string(k)
+		return nil
+	}))
+	if n != len(m) {
+		t.Fatalf("scan has %d keys, want %d", n, len(m))
+	}
+}
