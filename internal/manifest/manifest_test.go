@@ -62,6 +62,50 @@ func TestReadBack(t *testing.T) {
 	}
 }
 
+func TestCutOff(t *testing.T) {
+	sys := vfs.NewMem()
+	store(t, sys)
+	data, _ := vfs.ReadFile(sys, "d/"+Name(2))
+	seen := map[uint64]bool{}
+	for cut := range len(data) + 1 {
+		if err := vfs.WriteFile(sys, "d/"+Name(2), data[:cut]); err != nil {
+			t.Fatal(err)
+		}
+		s, _, err := Read(sys, "d", nil)
+		if err != nil {
+			if !errors.Is(err, ErrCorrupt) || cut > 100 {
+				t.Fatal(cut, err)
+			}
+			continue
+		}
+		seen[s.Seq] = true
+	}
+	if len(seen) != 3 {
+		t.Error(seen)
+	}
+}
+
+func TestDamaged(t *testing.T) {
+	for name, at := range map[string]int{Name(2): 12, Current: 3} {
+		sys := vfs.NewMem()
+		store(t, sys)
+		if err := sys.Damage("d/"+name, at); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := Read(sys, "d", nil); !errors.Is(err, ErrCorrupt) {
+			t.Error(name, err)
+		}
+	}
+	sys := vfs.NewMem()
+	store(t, sys)
+	if err := sys.Remove("d/" + Name(2)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Read(sys, "d", nil); !errors.Is(err, ErrCorrupt) {
+		t.Error("without its manifest", err)
+	}
+}
+
 func TestNames(t *testing.T) {
 	if n, ok := Number(Name(1234567)); !ok || n != 1234567 {
 		t.Error(n, ok)
