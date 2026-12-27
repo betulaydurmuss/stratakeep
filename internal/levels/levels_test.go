@@ -131,3 +131,13 @@ func TestOlder(t *testing.T) {
 		}
 	}
 }
+
+func TestWhole(t *testing.T) {
+	if lev.Whole(&Version{}) != nil {
+		t.Error("merges nothing")
+	}
+	v := build(t, f(1, 0, 1, "a", "f"), f(2, 1, 2, "a", "c"), f(3, 1, 2, "x", "z"))
+	if j := lev.Whole(v); len(j.Inputs) != 3 || j.To != 2 {
+		t.Errorf("does not fit level 1: %+v", j)
+	}
+}

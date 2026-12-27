@@ -152,6 +152,26 @@ func span(files []*File) (first, last []byte) {
 	return first, last
 }
 
+// Whole returns the merge of everything into one run in the deepest level that
+// is needed, or nil if there are no tables.
+func (c Config) Whole(v *Version) *Job {
+	files := v.Files()
+	if len(files) == 0 {
+		return nil
+	}
+	to := max(v.Deepest(), 1)
+	if c.Strategy == Leveled {
+		var size int64
+		for _, f := range files {
+			size += f.Size
+		}
+		for to < Count-1 && size > c.Limit(to) {
+			to++
+		}
+	}
+	return &Job{Reason: "asked for", Inputs: files, To: to}
+}
+
 // Older reports whether tables outside of the merge may have older versions
 // of a key than its result will hold.
 func (j *Job) Older(v *Version, user []byte) bool {
