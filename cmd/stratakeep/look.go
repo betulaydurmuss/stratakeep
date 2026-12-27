@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/betulaydurmuss/stratakeep"
+	"github.com/betulaydurmuss/stratakeep/internal/check"
 	"github.com/betulaydurmuss/stratakeep/internal/inspect"
 	"github.com/betulaydurmuss/stratakeep/internal/manifest"
 	"github.com/betulaydurmuss/stratakeep/internal/report"
@@ -18,6 +19,7 @@ func init() {
 	register(command{"stats", "show the levels of a store", statsCmd})
 	register(command{"tables", "list the tables of a store", tablesCmd})
 	register(command{"inspect", "look into a table, a log or a manifest", inspectCmd})
+	register(command{"check", "read all of a store and find damage", checkCmd})
 	register(command{"compact", "merge everything into one run", compactCmd})
 }
 
@@ -87,6 +89,28 @@ func inspectCmd(args []string, stdout, stderr io.Writer) error {
 		}
 		return report.ManifestFile(stdout, *format, name, list)
 	}
+}
+
+func checkCmd(args []string, stdout, stderr io.Writer) error {
+	fs := newFlags("check", stderr, "DIR")
+	format := fs.format()
+	if err := fs.read(args); err != nil {
+		return err
+	}
+	if err := errors.Join(fs.want(1, 1), report.CheckFormat(*format)); err != nil {
+		return err
+	}
+	r, err := check.Run(vfs.OS{}, fs.args[0])
+	if err != nil {
+		return err
+	}
+	if err := report.Check(stdout, *format, r); err != nil {
+		return err
+	}
+	if !r.OK() {
+		return errFailed
+	}
+	return nil
 }
 
 func compactCmd(args []string, stdout, stderr io.Writer) error {
