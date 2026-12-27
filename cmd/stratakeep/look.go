@@ -12,6 +12,7 @@ import (
 	"github.com/betulaydurmuss/stratakeep/internal/inspect"
 	"github.com/betulaydurmuss/stratakeep/internal/manifest"
 	"github.com/betulaydurmuss/stratakeep/internal/report"
+	"github.com/betulaydurmuss/stratakeep/internal/salvage"
 	"github.com/betulaydurmuss/stratakeep/internal/vfs"
 )
 
@@ -20,7 +21,9 @@ func init() {
 	register(command{"tables", "list the tables of a store", tablesCmd})
 	register(command{"inspect", "look into a table, a log or a manifest", inspectCmd})
 	register(command{"check", "read all of a store and find damage", checkCmd})
+	register(command{"repair", "save what can be read into a new store", repairCmd})
 	register(command{"compact", "merge everything into one run", compactCmd})
+	register(command{"backup", "copy a store as it is now", backupCmd})
 }
 
 // input opens a file, or takes the standard input.
@@ -113,6 +116,29 @@ func checkCmd(args []string, stdout, stderr io.Writer) error {
 	return nil
 }
 
+func repairCmd(args []string, stdout, stderr io.Writer) error {
+	fs := newFlags("repair", stderr, "DIR NEW-DIR")
+	format := fs.format()
+	opt := fs.store()
+	if err := fs.read(args); err != nil {
+		return err
+	}
+	if err := errors.Join(fs.want(2, 2), report.CheckFormat(*format)); err != nil {
+		return err
+	}
+	r, err := salvage.Run(vfs.OS{}, fs.args[0], fs.args[1], opt)
+	if err != nil {
+		return err
+	}
+	if err := report.Repair(stdout, *format, r); err != nil {
+		return err
+	}
+	if len(r.Losses) > 0 {
+		return errFailed
+	}
+	return nil
+}
+
 func compactCmd(args []string, stdout, stderr io.Writer) error {
 	fs := newFlags("compact", stderr, "DIR")
 	format := fs.format()
@@ -131,4 +157,16 @@ func compactCmd(args []string, stdout, stderr io.Writer) error {
 		}
 		return report.Stats(stdout, *format, db.Stats())
 	})
+}
+
+func backupCmd(args []string, _, stderr io.Writer) error {
+	fs := newFlags("backup", stderr, "DIR NEW-DIR")
+	if err := fs.read(args); err != nil {
+		return err
+	}
+	if err := fs.want(2, 2); err != nil {
+		return err
+	}
+	db, err := stratakeep.Open(fs.args[0], &stratakeep.Options{MustExist: true})
+	return with(db, err, func(db *stratakeep.DB) error { return db.Backup(fs.args[1]) })
 }
