@@ -1,0 +1,120 @@
+package stratakeep
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"testing"
+)
+
+// tiny makes a few hundred writes go through all the levels.
+func tiny(strategy string) *Options {
+	return &Options{MemtableBytes: 3000, TableBytes: 1500, BlockBytes: 200, LevelBytes: 4000, Growth: 3, Runs: 2, Strategy: strategy, CacheBytes: 1 << 16}
+}
+
+func strategies(t *testing.T, f func(t *testing.T, opt *Options)) {
+	for _, s := range []string{Leveled, Tiered} {
+		t.Run(s, func(t *testing.T) { f(t, tiny(s)) })
+	}
+}
+
+func memory(t *testing.T, opt *Options) *DB {
+	t.Helper()
+	db, err := OpenMemory(opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+func ok(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func want(t *testing.T, get func([]byte) ([]byte, error), k, value string) {
+	t.Helper()
+	v, err := get([]byte(k))
+	if err != nil || string(v) != value {
+		t.Fatalf("%s is %q, %v; want %q", k, v, err, value)
+	}
+}
+
+func gone(t *testing.T, get func([]byte) ([]byte, error), k string) {
+	t.Helper()
+	if v, err := get([]byte(k)); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("%s is %q, %v", k, v, err)
+	}
+}
+
+func name(i int) string { return fmt.Sprintf("key%04d", i) }
+
+func TestBasics(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "new", "store")
+	db, err := Open(dir, nil)
+	ok(t, err)
+	ok(t, db.Put([]byte("a"), []byte("one")))
+	ok(t, db.Put([]byte("a"), []byte("two")))
+	ok(t, db.Put(nil, []byte("the empty key")))
+	ok(t, db.Put([]byte("empty"), nil))
+	want(t, db.Get, "a", "two")
+	want(t, db.Get, "", "the empty key")
+	want(t, db.Get, "empty", "")
+	ok(t, db.Delete([]byte("a")))
+	ok(t, db.Delete([]byte("never there")))
+	gone(t, db.Get, "a")
+	if _, err := Open(dir, nil); !errors.Is(err, ErrLocked) {
+		t.Error("opened twice", err)
+	}
+	ok(t, db.Close())
+	for _, err := range []error{db.Close(), db.Put(nil, nil), db.Flush()} {
+		if !errors.Is(err, ErrClosed) {
+			t.Error(err)
+		}
+	}
+	if _, err := db.Get(nil); !errors.Is(err, ErrClosed) {
+		t.Error(err)
+	}
+
+	db, err = Open(dir, nil)
+	ok(t, err)
+	want(t, db.Get, "", "the empty key")
+	gone(t, db.Get, "a")
+	ok(t, db.Close())
+}
+
+func TestOptions(t *testing.T) {
+	for _, o := range []Options{{Strategy: "x"}, {Runs: 1}, {Growth: 1}, {TableBytes: -1}, {FilterBits: 99}, {BlockBytes: 1 << 30}} {
+		if _, err := OpenMemory(&o); err == nil {
+			t.Errorf("took %+v", o)
+		}
+	}
+	if _, err := Open(t.TempDir(), &Options{MustExist: true}); !errors.Is(err, ErrNoStore) {
+		t.Error(err)
+	}
+	if _, err := Open(filepath.Join(t.TempDir(), "none"), &Options{MustExist: true}); !errors.Is(err, ErrNoStore) {
+		t.Error(err)
+	}
+}
+
+func TestTooLarge(t *testing.T) {
+	db := memory(t, nil)
+	if err := db.Put(make([]byte, MaxKey+1), nil); !errors.Is(err, ErrTooLarge) {
+		t.Error(err)
+	}
+	var b Batch
+	b.Put(make([]byte, MaxKey+1), nil)
+	b.Put([]byte("a"), nil)
+	if err := db.Write(&b); !errors.Is(err, ErrTooLarge) {
+		t.Error(err)
+	}
+	gone(t, db.Get, "a")
+	big := make([]byte, 5<<20)
+	ok(t, db.Put([]byte("big"), big))
+	if v, err := db.Get([]byte("big")); err != nil || len(v) != len(big) {
+		t.Error(len(v), err)
+	}
+}
