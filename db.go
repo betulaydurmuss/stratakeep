@@ -233,7 +233,7 @@ func (db *DB) get(k []byte) ([]byte, error) {
 	}
 	defer v.release()
 	db.count.gets.Add(1)
-	found, value, err := v.find(k)
+	found, value, err := v.find(k, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -254,19 +254,22 @@ func (db *DB) Has(k []byte) (bool, error) {
 }
 
 // find returns the newest version of a key that the view can see, also if it
-// is a deletion.
-func (v view) find(user []byte) (found, value []byte, err error) {
+// is a deletion. If step is not nil it is told about every place.
+func (v view) find(user []byte, step func(Step)) (found, value []byte, err error) {
 	target := key.Make(user, v.seq, key.Set)
 	for _, l := range v.lists {
 		it := l.Iter()
 		it.SeekGE(target)
 		hit := it.Valid() && bytes.Equal(key.User(it.Key()), user)
+		if step != nil {
+			step(memoryStep(hit, it))
+		}
 		if hit {
 			return it.Key(), it.Value(), nil
 		}
 	}
 	hash := bloom.Hash(user)
-	for _, runs := range v.version.Levels {
+	for level, runs := range v.version.Levels {
 		for _, run := range runs {
 			var probe table.Probe
 			f := run.Find(user)
@@ -274,6 +277,9 @@ func (v view) find(user []byte) (found, value []byte, err error) {
 				if found, value, err = v.db.lookup(f, target, hash, &probe); err != nil {
 					return nil, nil, err
 				}
+			}
+			if step != nil {
+				step(tableStep(level, run, f, probe, found))
 			}
 			if found != nil {
 				return found, value, nil
