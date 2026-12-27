@@ -77,7 +77,7 @@ type Path struct {
 
 // Explain looks a key up and tells where it was looked for.
 func (db *DB) Explain(k []byte) (Path, error) {
-	v, err := db.view()
+	v, err := db.view(nil)
 	if err != nil {
 		return Path{}, err
 	}

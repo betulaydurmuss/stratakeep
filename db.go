@@ -65,17 +65,18 @@ type DB struct {
 	cond *sync.Cond // whenever something below changes
 	mem  *memtable
 	// waiting are full memtables that are not in a table yet, oldest first.
-	waiting []*memtable
-	state   *state
-	tables  map[uint64]*handle
-	man     *manifest.Log
-	log     uint64 // as in the manifest
-	next    uint64
-	cursors [levels.Count][]byte
-	failed  error
-	closed  bool
-	events  []Event
-	eventID uint64
+	waiting   []*memtable
+	state     *state
+	tables    map[uint64]*handle
+	man       *manifest.Log
+	log       uint64 // as in the manifest
+	next      uint64
+	cursors   [levels.Count][]byte
+	snapshots map[*Snapshot]struct{}
+	failed    error
+	closed    bool
+	events    []Event
+	eventID   uint64
 
 	stop    atomic.Bool
 	merging sync.Mutex // held while tables are merged
@@ -204,14 +205,20 @@ type view struct {
 	seq uint64
 }
 
-// view returns what can be read now.
-func (db *DB) view() (view, error) {
+// view returns what can be read now, or what a snapshot saw.
+func (db *DB) view(snap *Snapshot) (view, error) {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 	if db.closed {
 		return view{}, ErrClosed
 	}
 	seq := db.seq.Load()
+	if snap != nil {
+		if _, ok := db.snapshots[snap]; !ok {
+			return view{}, ErrClosed
+		}
+		seq = snap.seq
+	}
 	db.state.refs++
 	return view{db.state, db, seq}, nil
 }
@@ -224,10 +231,10 @@ func (v view) release() {
 }
 
 // Get returns the value of a key, or ErrNotFound.
-func (db *DB) Get(k []byte) ([]byte, error) { return db.get(k) }
+func (db *DB) Get(k []byte) ([]byte, error) { return db.get(k, nil) }
 
-func (db *DB) get(k []byte) ([]byte, error) {
-	v, err := db.view()
+func (db *DB) get(k []byte, snap *Snapshot) ([]byte, error) {
+	v, err := db.view(snap)
 	if err != nil {
 		return nil, err
 	}

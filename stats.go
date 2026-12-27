@@ -89,6 +89,7 @@ type Stats struct {
 	MemoryLimit   int64   `json:"memory_limit"`
 	Waiting       int     `json:"waiting"`
 	Levels        []Level `json:"levels"`
+	Snapshots     int     `json:"snapshots"`
 	Failed        string  `json:"failed,omitempty"`
 
 	Gets   uint64 `json:"gets"`
@@ -152,7 +153,7 @@ func (db *DB) Stats() Stats {
 	}
 	db.mu.Lock()
 	defer db.mu.Unlock()
-	s.Seq, s.Waiting = db.seq.Load(), len(db.waiting)
+	s.Seq, s.Waiting, s.Snapshots = db.seq.Load(), len(db.waiting), len(db.snapshots)
 	if db.failed != nil {
 		s.Failed = db.failed.Error()
 	}

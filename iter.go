@@ -24,10 +24,10 @@ type Iter struct {
 
 // Iter returns an iterator over the keys from lower up to, but without,
 // upper. Nil stands for no limit. It stands nowhere yet.
-func (db *DB) Iter(lower, upper []byte) (*Iter, error) { return db.iter(lower, upper) }
+func (db *DB) Iter(lower, upper []byte) (*Iter, error) { return db.iter(lower, upper, nil) }
 
-func (db *DB) iter(lower, upper []byte) (*Iter, error) {
-	v, err := db.view()
+func (db *DB) iter(lower, upper []byte, snap *Snapshot) (*Iter, error) {
+	v, err := db.view(snap)
 	if err != nil {
 		return nil, err
 	}
@@ -173,11 +173,11 @@ var ErrStop = errors.New("stop")
 
 // Scan calls f with every key from lower up to, but without, upper.
 func (db *DB) Scan(lower, upper []byte, f func(k, value []byte) error) error {
-	return scan(db, lower, upper, f)
+	return scan(db, lower, upper, nil, f)
 }
 
-func scan(db *DB, lower, upper []byte, f func(k, value []byte) error) error {
-	it, err := db.iter(lower, upper)
+func scan(db *DB, lower, upper []byte, snap *Snapshot, f func(k, value []byte) error) error {
+	it, err := db.iter(lower, upper, snap)
 	if err != nil {
 		return err
 	}

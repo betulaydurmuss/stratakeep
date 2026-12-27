@@ -46,7 +46,7 @@ func OpenOn(sys vfs.FS, dir string, opt *Options) (*DB, error) {
 	}
 	db := &DB{
 		opt: o, fs: sys, dir: dir, cache: cache.New(o.CacheBytes),
-		tables: map[uint64]*handle{},
+		tables: map[uint64]*handle{}, snapshots: map[*Snapshot]struct{}{},
 	}
 	db.cond = sync.NewCond(&db.mu)
 	if !o.MustExist {

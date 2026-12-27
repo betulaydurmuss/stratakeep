@@ -93,7 +93,11 @@ func (db *DB) report(err error) bool {
 // views are the sequence numbers at which somebody may read. The caller
 // holds mu.
 func (db *DB) views() []uint64 {
-	return []uint64{db.seq.Load()}
+	views := []uint64{db.seq.Load()}
+	for s := range db.snapshots {
+		views = append(views, s.seq)
+	}
+	return views
 }
 
 func (db *DB) number() uint64 {
@@ -323,7 +327,7 @@ func (db *DB) merge(j *levels.Job) error {
 
 // rewrite merges the tables of a job into new ones.
 func (db *DB) rewrite(j *levels.Job) (built, error) {
-	v, err := db.view()
+	v, err := db.view(nil)
 	if err != nil {
 		return built{}, errStopped
 	}
