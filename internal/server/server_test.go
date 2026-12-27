@@ -130,6 +130,15 @@ func TestFiles(t *testing.T) {
 	answers(t, s, "/api/log", "", 200, `"writes":1`, "MANIFEST-", `"edits":[`)
 }
 
+func TestLab(t *testing.T) {
+	s := start(t, Options{})
+	for _, load := range []string{"random", "read"} {
+		answers(t, s, "/api/load", `{"workload":"`+load+`","ops":3000,"keys":3000,"value_bytes":50}`, 200, `"strategy":"leveled"`, `"strategy":"tiered"`, `"p99_ns"`)
+	}
+	answers(t, s, "/api/load", `{"workload":"random","ops":3000000,"keys":3000}`, 422, "at most")
+	answers(t, s, "/api/load", `{"workload":"x","ops":1,"keys":1}`, 422, "want one of")
+}
+
 func TestLive(t *testing.T) {
 	s := start(t, Options{})
 	web := httptest.NewServer(s)
