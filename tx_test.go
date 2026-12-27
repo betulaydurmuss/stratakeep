@@ -1,0 +1,64 @@
+package stratakeep
+
+import (
+	"errors"
+	"testing"
+)
+
+func TestUpdate(t *testing.T) {
+	db := memory(t, nil)
+	ok(t, db.Put([]byte("a"), []byte("1")))
+	broken := errors.New("broken")
+	err := db.Update(func(tx *Tx) error {
+		tx.Put([]byte("a"), []byte("2"))
+		return broken
+	})
+	if !errors.Is(err, broken) {
+		t.Error(err)
+	}
+	want(t, db.Get, "a", "1")
+	ok(t, db.Update(func(tx *Tx) error {
+		want(t, tx.Get, "a", "1")
+		tx.Put([]byte("a"), []byte("2"))
+		want(t, tx.Get, "a", "2")
+		tx.Delete([]byte("a"))
+		gone(t, tx.Get, "a")
+		tx.Put([]byte("b"), []byte("3"))
+		gone(t, db.Get, "b")
+		return nil
+	}))
+	gone(t, db.Get, "a")
+	want(t, db.Get, "b", "3")
+	ok(t, db.Update(func(tx *Tx) error { _, err := tx.Get([]byte("b")); return err }))
+}
+
+func TestConflict(t *testing.T) {
+	db := memory(t, nil)
+	ok(t, db.Put([]byte("a"), []byte("1")))
+	n := 0
+	ok(t, db.Update(func(tx *Tx) error {
+		v, err := tx.Get([]byte("a"))
+		if n++; n == 1 {
+			// Somebody else takes the key away, and a merge every trace of it.
+			ok(t, db.Delete([]byte("a")))
+			ok(t, db.Compact())
+		}
+		tx.Put([]byte("saw"), v)
+		if n == 2 && !errors.Is(err, ErrNotFound) {
+			t.Error("still there", err)
+		}
+		return nil
+	}))
+	if want(t, db.Get, "saw", ""); n != 2 {
+		t.Error("ran", n, "times")
+	}
+	err := db.Update(func(tx *Tx) error {
+		_, _ = tx.Get([]byte("a"))
+		ok(t, db.Put([]byte("a"), nil))
+		tx.Put([]byte("b"), nil)
+		return nil
+	})
+	if !errors.Is(err, ErrConflict) {
+		t.Error(err)
+	}
+}

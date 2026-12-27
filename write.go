@@ -50,9 +50,11 @@ func (b *Batch) Reset() { b.data, b.n, b.err = b.data[:0], 0, nil }
 type request struct {
 	data []byte
 	n    int
-	sync bool
-	done bool
-	err  error
+	// check is asked right before the write.
+	check func() error
+	sync  bool
+	done  bool
+	err   error
 }
 
 // Put sets a key.
@@ -71,12 +73,12 @@ func (db *DB) Delete(k []byte) error {
 
 // Write applies a batch. Unless the store was opened with NoSync the writes
 // are on the disk when it returns.
-func (db *DB) Write(b *Batch) error { return db.write(b, !db.opt.NoSync) }
+func (db *DB) Write(b *Batch) error { return db.write(b, !db.opt.NoSync, nil) }
 
 // Sync returns when all writes so far are on the disk.
-func (db *DB) Sync() error { return db.write(&Batch{}, true) }
+func (db *DB) Sync() error { return db.write(&Batch{}, true, nil) }
 
-func (db *DB) write(b *Batch, sync bool) error {
+func (db *DB) write(b *Batch, sync bool, check func() error) error {
 	if b.err != nil {
 		return b.err
 	}
@@ -84,7 +86,7 @@ func (db *DB) write(b *Batch, sync bool) error {
 		return nil
 	}
 	// The memtable keeps the bytes, and the caller may use the batch again.
-	r := &request{data: bytes.Clone(b.data), n: b.n, sync: sync}
+	r := &request{data: bytes.Clone(b.data), n: b.n, check: check, sync: sync}
 	db.queue.Lock()
 	db.queue.list = append(db.queue.list, r)
 	db.queue.Unlock()
@@ -110,6 +112,13 @@ func (db *DB) take() []*request {
 // group writes requests with one write and at most one sync.
 func (db *DB) group(list []*request) {
 	err := db.room()
+	if err == nil && list[0].check != nil {
+		// Only this one may fail for its check.
+		if list[0].err = list[0].check(); list[0].err != nil {
+			list[0].done = true
+			list = list[1:]
+		}
+	}
 	if err == nil && len(list) > 0 {
 		err = db.apply(list)
 	}
