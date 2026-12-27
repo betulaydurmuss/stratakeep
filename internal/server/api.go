@@ -1,0 +1,104 @@
+package server
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"net/http"
+
+	"github.com/betulaydurmuss/stratakeep"
+	"github.com/betulaydurmuss/stratakeep/internal/bench"
+)
+
+const maxBody = 1 << 20
+
+// body reads the body of a request.
+func body(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(v); err != nil {
+		code := http.StatusBadRequest
+		if tooLarge := new(http.MaxBytesError); errors.As(err, &tooLarge) {
+			code = http.StatusRequestEntityTooLarge
+		}
+		writeError(w, code, "the request cannot be read")
+		return false
+	}
+	return true
+}
+
+// answer writes a value, or what went wrong.
+func answer(w http.ResponseWriter, v any, err error) {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		writeError(w, http.StatusNotFound, "no such file any more")
+	case err != nil:
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+	default:
+		writeJSON(w, http.StatusOK, v)
+	}
+}
+
+func (s *Server) meta(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"version": s.opt.Version, "title": s.opt.Title, "write": s.opt.Write,
+		"recovered": s.opt.DB.Recovered(), "loads": bench.Workloads,
+	})
+}
+
+// keyParam reads a key from the address: as text, or with 64 behind the name
+// as base64.
+func keyParam(r *http.Request, name string) ([]byte, error) {
+	q := r.URL.Query()
+	if s := q.Get(name + "64"); s != "" {
+		return base64.StdEncoding.DecodeString(s)
+	}
+	return []byte(q.Get(name)), nil
+}
+
+func (s *Server) explain(w http.ResponseWriter, r *http.Request) {
+	k, err := keyParam(r, "key")
+	if err != nil {
+		answer(w, nil, err)
+		return
+	}
+	p, err := s.opt.DB.Explain(k)
+	answer(w, map[string]any{"key": k, "path": p}, err)
+}
+
+const (
+	pageKeys  = 30
+	showValue = 2000
+)
+
+// may reports whether the store can be changed, and says so if not.
+func (s *Server) may(w http.ResponseWriter) bool {
+	if !s.opt.Write {
+		writeError(w, http.StatusForbidden, "the panel was started without -write")
+	}
+	return s.opt.Write
+}
+
+func (s *Server) write(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Key    []byte `json:"key"`
+		Value  []byte `json:"value"`
+		Delete bool   `json:"delete"`
+	}
+	if !s.may(w) || !body(w, r, &in) {
+		return
+	}
+	var b stratakeep.Batch
+	if in.Delete {
+		b.Delete(in.Key)
+	} else {
+		b.Put(in.Key, in.Value)
+	}
+	err := s.opt.DB.Write(&b)
+	answer(w, map[string]bool{"ok": true}, err)
+}
+
+func (s *Server) compact(w http.ResponseWriter, _ *http.Request) {
+	if s.may(w) {
+		answer(w, map[string]bool{"ok": true}, s.opt.DB.Compact())
+	}
+}
