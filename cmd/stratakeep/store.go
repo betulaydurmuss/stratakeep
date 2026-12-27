@@ -7,6 +7,7 @@ import (
 	"io"
 
 	"github.com/betulaydurmuss/stratakeep"
+	"github.com/betulaydurmuss/stratakeep/internal/lines"
 	"github.com/betulaydurmuss/stratakeep/internal/report"
 )
 
@@ -15,6 +16,8 @@ func init() {
 	register(command{"put", "set a key", putCmd})
 	register(command{"del", "delete keys", delCmd})
 	register(command{"scan", "list keys in order", scanCmd})
+	register(command{"load", "put lines of JSON into a store", loadCmd})
+	register(command{"dump", "write a store as lines of JSON", dumpCmd})
 	register(command{"explain", "show where a key is looked for", explainCmd})
 }
 
@@ -176,6 +179,61 @@ func scanCmd(args []string, stdout, stderr io.Writer) error {
 			}
 		}
 		return it.Close()
+	})
+}
+
+func loadCmd(args []string, _, stderr io.Writer) error {
+	fs := newFlags("load", stderr, "DIR [FILE]")
+	opt := fs.store()
+	if err := fs.read(args); err != nil {
+		return err
+	}
+	if err := fs.want(1, 2); err != nil {
+		return err
+	}
+	in, err := input(fs.args[1:])
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	opt.NoSync = true
+	db, err := stratakeep.Open(fs.args[0], opt)
+	return with(db, err, func(db *stratakeep.DB) error {
+		var b stratakeep.Batch
+		n, size := 0, 0
+		err := lines.Read(in, func(k, v []byte) error {
+			b.Put(k, v)
+			n++
+			if size += len(k) + len(v); size < 1<<18 {
+				return nil
+			}
+			size = 0
+			defer b.Reset()
+			return db.Write(&b)
+		})
+		if err != nil {
+			return err
+		}
+		if err := errors.Join(db.Write(&b), db.Sync()); err != nil {
+			return err
+		}
+		fmt.Fprintf(stderr, "loaded %d entries\n", n)
+		return nil
+	})
+}
+
+func dumpCmd(args []string, stdout, stderr io.Writer) error {
+	fs := newFlags("dump", stderr, "DIR")
+	if err := fs.read(args); err != nil {
+		return err
+	}
+	if err := fs.want(1, 1); err != nil {
+		return err
+	}
+	db, err := reading(fs.args[0])
+	return with(db, err, func(db *stratakeep.DB) error {
+		e := lines.NewEncoder(stdout)
+		return db.Scan(nil, nil, func(k, v []byte) error { return lines.Write(e, k, v) })
 	})
 }
 

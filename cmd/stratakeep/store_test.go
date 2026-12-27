@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -51,6 +52,19 @@ func TestScan(t *testing.T) {
 		}
 	}
 	try(t, []use{{"scan " + d + " a -from b", 1, "either"}})
+}
+
+func TestLoadDump(t *testing.T) {
+	d := filled(t)
+	_, first, _ := call("dump", d)
+	file := filepath.ToSlash(filepath.Join(t.TempDir(), "x.jsonl"))
+	if err := os.WriteFile(file, []byte(first), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	try(t, []use{{"load -compress " + d + "2 " + file, 0, "loaded 3 entries"}, {"load " + d + " " + file + "x", 1, "x.jsonl"}})
+	if _, again, _ := call("dump", d+"2"); again != first || strings.Count(first, "\n") != 3 {
+		t.Errorf("%q became %q", first, again)
+	}
 }
 
 func TestExplain(t *testing.T) {
