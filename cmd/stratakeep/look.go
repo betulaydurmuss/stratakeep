@@ -5,14 +5,19 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 
 	"github.com/betulaydurmuss/stratakeep"
+	"github.com/betulaydurmuss/stratakeep/internal/inspect"
+	"github.com/betulaydurmuss/stratakeep/internal/manifest"
 	"github.com/betulaydurmuss/stratakeep/internal/report"
+	"github.com/betulaydurmuss/stratakeep/internal/vfs"
 )
 
 func init() {
 	register(command{"stats", "show the levels of a store", statsCmd})
 	register(command{"tables", "list the tables of a store", tablesCmd})
+	register(command{"inspect", "look into a table, a log or a manifest", inspectCmd})
 	register(command{"compact", "merge everything into one run", compactCmd})
 }
 
@@ -44,6 +49,44 @@ func statsCmd(args []string, stdout, stderr io.Writer) error {
 
 func tablesCmd(args []string, stdout, stderr io.Writer) error {
 	return show("tables", args, stdout, stderr, report.Tables)
+}
+
+func inspectCmd(args []string, stdout, stderr io.Writer) error {
+	fs := newFlags("inspect", stderr, "FILE")
+	format := fs.format()
+	n := fs.Int("entries", 0, "print so many entries of a table, or batches of a log")
+	if err := fs.read(args); err != nil {
+		return err
+	}
+	if err := errors.Join(fs.want(1, 1), report.CheckFormat(*format)); err != nil {
+		return err
+	}
+	path := fs.args[0]
+	kind, err := inspect.KindOf(path)
+	if err != nil {
+		return err
+	}
+	dir, name := filepath.Split(path)
+	switch kind {
+	case inspect.KindTable:
+		t, err := inspect.OpenTable(vfs.OS{}, path, *n)
+		if err != nil {
+			return err
+		}
+		return report.TableFile(stdout, *format, name, t)
+	case inspect.KindLog:
+		l, err := inspect.OpenLog(vfs.OS{}, path, *n, nil)
+		if err != nil {
+			return err
+		}
+		return report.LogFile(stdout, *format, name, l)
+	default:
+		list := []manifest.Edit{}
+		if _, err := manifest.ReadFile(vfs.OS{}, dir, name, func(e manifest.Edit) { list = append(list, e) }); err != nil {
+			return err
+		}
+		return report.ManifestFile(stdout, *format, name, list)
+	}
 }
 
 func compactCmd(args []string, stdout, stderr io.Writer) error {

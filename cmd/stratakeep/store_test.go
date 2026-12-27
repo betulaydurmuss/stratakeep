@@ -84,4 +84,11 @@ func TestLook(t *testing.T) {
 		{"stats -format json " + d, 0, `"levels"`},
 		{"tables -format markdown " + d, 0, "| "},
 	})
+	for pattern, want := range map[string]string{"*.sst": "apple", "*.log": "", "MANIFEST-*": ""} {
+		files, _ := filepath.Glob(d + "/" + pattern)
+		if len(files) == 0 {
+			t.Fatal("no", pattern)
+		}
+		try(t, []use{{"inspect -entries 3 " + filepath.ToSlash(files[0]), 0, want}})
+	}
 }
