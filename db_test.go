@@ -187,6 +187,60 @@ func (m model) same(t *testing.T, src interface {
 	}
 }
 
+// TestModel lets chance write, open again and merge, and compares all of the
+// store with a map from time to time.
+func TestModel(t *testing.T) {
+	strategies(t, func(t *testing.T, opt *Options) {
+		const keys = 300
+		r := rand.New(rand.NewPCG(1, 2))
+		sys, m := vfs.NewMem(), model{}
+		db, err := OpenOn(sys, "d", opt)
+		ok(t, err)
+		deepest := 0
+		for i := range 2600 {
+			m.step(t, db, r, keys)
+			switch {
+			case i%400 == 399:
+				ok(t, db.Close())
+				opt.Compress = !opt.Compress
+				db, err = OpenOn(sys, "d", opt)
+				ok(t, err)
+				m.same(t, db, keys)
+			case i%1300 == 1299:
+				ok(t, db.Compact())
+				m.same(t, db, keys)
+			case i%90 == 0:
+				m.same(t, db, keys)
+			}
+			for l, level := range db.Stats().Levels {
+				if len(level.Runs) > 0 {
+					deepest = max(deepest, l)
+				}
+			}
+		}
+		ok(t, db.Settle())
+		m.same(t, db, keys)
+		if deepest < 3 {
+			t.Error("only came to level", deepest)
+		}
+		ok(t, db.Compact())
+		// Everything that was replaced is gone.
+		s := db.Stats()
+		var entries uint64
+		for _, l := range s.Levels {
+			for _, run := range l.Runs {
+				for _, f := range run.Files {
+					entries += f.Entries
+				}
+			}
+		}
+		if entries != uint64(len(m)) {
+			t.Errorf("%d entries for %d keys", entries, len(m))
+		}
+		ok(t, db.Close())
+	})
+}
+
 func TestFilesGoAway(t *testing.T) {
 	sys := vfs.NewMem()
 	db, err := OpenOn(sys, "d", tiny(Leveled))
