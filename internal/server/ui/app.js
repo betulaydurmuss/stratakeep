@@ -7,6 +7,7 @@ import { tables } from "./tables.js";
 import { log } from "./log.js";
 import { work } from "./work.js";
 import { load } from "./load.js";
+import { crash } from "./crash.js";
 
 const pages = {
   section: ["Section", store],
@@ -15,6 +16,7 @@ const pages = {
   log: ["Log", log],
   work: ["Work", work],
   load: ["Load", load],
+  crash: ["Crash", crash],
 };
 
 const main = document.getElementById("main"), core = document.getElementById("core");
