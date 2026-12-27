@@ -103,3 +103,42 @@ func TestErrorsStop(t *testing.T) {
 		t.Error(n, a.Err())
 	}
 }
+
+func TestKeeper(t *testing.T) {
+	type version struct {
+		user string
+		seq  uint64
+		kind key.Kind
+	}
+	in := []version{
+		{"a", 9, key.Set}, {"a", 7, key.Set}, {"a", 5, key.Set}, {"a", 4, key.Delete}, {"a", 1, key.Set},
+		{"b", 3, key.Delete}, {"b", 2, key.Set},
+		{"c", 8, key.Delete}, {"c", 2, key.Set},
+		{"deep", 3, key.Delete},
+	}
+	for _, c := range []struct {
+		views []uint64
+		want  []version
+	}{
+		{[]uint64{10}, []version{in[0], in[9]}},
+		{[]uint64{10, 5}, []version{in[0], in[2], in[7], in[8], in[9]}},
+		{[]uint64{10, 3}, []version{in[0], in[4], in[7], in[8], in[9]}},
+		{[]uint64{8}, []version{in[0], in[1], in[9]}},
+	} {
+		k := NewKeeper(c.views, func(u []byte) bool { return string(u) == "deep" })
+		var got []version
+		for _, v := range in {
+			if k.Keep(key.Make([]byte(v.user), v.seq, v.kind)) {
+				got = append(got, v)
+			}
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%v: kept %v, want %v", c.views, got, c.want)
+		}
+	}
+	// The empty key is a key like any other.
+	k := NewKeeper([]uint64{9}, func([]byte) bool { return false })
+	if !k.Keep(key.Make(nil, 2, key.Set)) || k.Keep(key.Make(nil, 1, key.Set)) {
+		t.Error("empty key")
+	}
+}
