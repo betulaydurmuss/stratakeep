@@ -123,15 +123,23 @@ func (db *DB) group(list []*request) {
 func (db *DB) room() error {
 	db.mu.Lock()
 	defer db.mu.Unlock()
+	slowed := false
 	for {
+		runs := len(db.state.version.Levels[0])
 		switch {
 		case db.closed:
 			return ErrClosed
 		case db.failed != nil:
 			return db.failed
+		case !slowed && runs >= 2*db.opt.Runs:
+			// Many small waits instead of a long one.
+			slowed = true
+			db.mu.Unlock()
+			db.pause(time.Millisecond)
+			db.mu.Lock()
 		case db.mem.list.Size() < db.opt.MemtableBytes:
 			return nil
-		case len(db.waiting) >= 2:
+		case len(db.waiting) >= 2 || runs >= 3*db.opt.Runs:
 			start := time.Now()
 			db.cond.Wait()
 			db.count.stalled.Add(int64(time.Since(start)))
@@ -141,6 +149,11 @@ func (db *DB) room() error {
 			}
 		}
 	}
+}
+
+func (db *DB) pause(d time.Duration) {
+	db.count.stalled.Add(int64(d))
+	time.Sleep(d)
 }
 
 // fail stops all further writes: after an error of the disk nobody can tell
