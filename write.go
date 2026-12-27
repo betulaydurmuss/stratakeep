@@ -91,7 +91,8 @@ func (db *DB) write(b *Batch, sync bool, check func() error) error {
 	db.queue.list = append(db.queue.list, r)
 	db.queue.Unlock()
 
-	// While one goroutine waits for the disk, others line up here.
+	// While one goroutine waits for the disk, others line up here. The next
+	// one writes for all of them, so that they share one sync.
 	db.turn.Lock()
 	defer db.turn.Unlock()
 	for !r.done {
@@ -100,11 +101,19 @@ func (db *DB) write(b *Batch, sync bool, check func() error) error {
 	return r.err
 }
 
-// take returns the request at the front of the queue.
+// maxGroup limits how much is written with one sync.
+const maxGroup = 1 << 20
+
+// take returns requests from the front of the queue. One with a check is only
+// taken as the first: it has to see the writes before it.
 func (db *DB) take() []*request {
 	db.queue.Lock()
 	defer db.queue.Unlock()
-	list, n := db.queue.list, min(len(db.queue.list), 1)
+	list, n, size := db.queue.list, 0, 0
+	for n < len(list) && (n == 0 || list[n].check == nil && size < maxGroup) {
+		size += len(list[n].data)
+		n++
+	}
 	db.queue.list = list[n:]
 	return list[:n:n]
 }

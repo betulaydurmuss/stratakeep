@@ -2,6 +2,8 @@ package stratakeep
 
 import (
 	"errors"
+	"strconv"
+	"sync"
 	"testing"
 )
 
@@ -60,5 +62,58 @@ func TestConflict(t *testing.T) {
 	})
 	if !errors.Is(err, ErrConflict) {
 		t.Error(err)
+	}
+}
+
+// TestTogether lets goroutines count up and move amounts at the same time.
+func TestTogether(t *testing.T) {
+	db := memory(t, tiny(Leveled))
+	add := func(k string, n int) error {
+		return db.Update(func(tx *Tx) error {
+			v, err := tx.Get([]byte(k))
+			if err != nil && !errors.Is(err, ErrNotFound) {
+				return err
+			}
+			old, _ := strconv.Atoi(string(v))
+			tx.Put([]byte(k), []byte(strconv.Itoa(old+n)))
+			return nil
+		})
+	}
+	var wg sync.WaitGroup
+	for g := range 6 {
+		wg.Go(func() {
+			for i := range 200 {
+				for errors.Is(add(name(i%3), 1), ErrConflict) {
+				}
+				var b Batch
+				b.Put([]byte("left"), []byte(strconv.Itoa(1000*g+i)))
+				b.Put([]byte("right"), []byte(strconv.Itoa(1000*g+i)))
+				if err := db.Write(&b); err != nil {
+					t.Error(err)
+				}
+				s, err := db.Snapshot()
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				l, _ := s.Get([]byte("left"))
+				r, _ := s.Get([]byte("right"))
+				if string(l) != string(r) {
+					t.Errorf("saw half of a batch: %s %s", l, r)
+				}
+				s.Close()
+			}
+		})
+	}
+	wg.Wait()
+	sum := 0
+	for i := range 3 {
+		v, err := db.Get([]byte(name(i)))
+		ok(t, err)
+		n, _ := strconv.Atoi(string(v))
+		sum += n
+	}
+	if sum != 1200 {
+		t.Error("counted", sum)
 	}
 }
