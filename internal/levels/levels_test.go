@@ -2,6 +2,8 @@ package levels
 
 import (
 	"fmt"
+	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -139,5 +141,48 @@ func TestWhole(t *testing.T) {
 	v := build(t, f(1, 0, 1, "a", "f"), f(2, 1, 2, "a", "c"), f(3, 1, 2, "x", "z"))
 	if j := lev.Whole(v); len(j.Inputs) != 3 || j.To != 2 {
 		t.Errorf("does not fit level 1: %+v", j)
+	}
+}
+
+// TestSettles lets both strategies work on a store that is only numbers:
+// every merge must end up in a valid version, and at some time they must stop.
+func TestSettles(t *testing.T) {
+	for _, c := range []Config{lev, {Strategy: Tiered, Runs: 3}} {
+		t.Run(c.Strategy, func(t *testing.T) {
+			v, cur, num := &Version{}, [Count][]byte{}, uint64(0)
+			for range 400 {
+				num++
+				a, b := rand.IntN(900), rand.IntN(100)
+				var err error
+				if v, err = v.Apply(Edit{In: []*File{f(num, 0, num, fmt.Sprintf("%03d", a), fmt.Sprintf("%03d", a+b))}}); err != nil {
+					t.Fatal(err)
+				}
+				for steps := 0; ; steps++ {
+					j := c.Pick(v, &cur)
+					if j == nil {
+						break
+					}
+					if steps > 200 {
+						t.Fatal("does not stop")
+					}
+					first, last := span(j.Inputs)
+					num++
+					run := j.Run
+					if run == 0 {
+						run = num
+					}
+					var out []uint64
+					for _, x := range j.Inputs {
+						out = append(out, x.Num)
+					}
+					if v, err = v.Apply(Edit{Out: out, In: []*File{f(num, j.To, run, string(first), string(last))}}); err != nil {
+						t.Fatal(err, j.Reason)
+					}
+				}
+			}
+			if i := slices.IndexFunc(v.Levels[:], func(r []*Run) bool { return len(r) >= 3 }); i >= 0 {
+				t.Error("level", i, "still has", len(v.Levels[i]), "runs")
+			}
+		})
 	}
 }
