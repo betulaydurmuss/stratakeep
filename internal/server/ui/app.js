@@ -6,6 +6,7 @@ import { keys } from "./keys.js";
 import { tables } from "./tables.js";
 import { log } from "./log.js";
 import { work } from "./work.js";
+import { load } from "./load.js";
 
 const pages = {
   section: ["Section", store],
@@ -13,6 +14,7 @@ const pages = {
   tables: ["Tables", tables],
   log: ["Log", log],
   work: ["Work", work],
+  load: ["Load", load],
 };
 
 const main = document.getElementById("main"), core = document.getElementById("core");
