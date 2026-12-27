@@ -18,8 +18,14 @@ type Iter struct {
 var nothing = []byte{0, 0, 0, 0}
 
 // Iter returns an iterator that stands nowhere yet. With keep, blocks go
-// through the cache; a merge that reads a table once leaves it alone.
+// through the cache; a merge that reads a table once leaves it alone, and
+// reads ahead instead.
 func (r *Reader) Iter(keep bool) *Iter {
+	if !keep {
+		own := *r
+		own.f = &ahead{File: r.f}
+		r = &own
+	}
 	it := &Iter{r: r, keep: keep}
 	it.index, it.err = block.NewIter(r.index)
 	return it
