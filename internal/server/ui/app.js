@@ -5,12 +5,14 @@ import { store } from "./store.js";
 import { keys } from "./keys.js";
 import { tables } from "./tables.js";
 import { log } from "./log.js";
+import { work } from "./work.js";
 
 const pages = {
   section: ["Section", store],
   keys: ["Keys", keys],
   tables: ["Tables", tables],
   log: ["Log", log],
+  work: ["Work", work],
 };
 
 const main = document.getElementById("main"), core = document.getElementById("core");
