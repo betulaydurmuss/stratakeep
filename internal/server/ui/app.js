@@ -2,9 +2,11 @@ import { get } from "./api.js";
 import { el, show } from "./dom.js";
 import { connect, leave, live, trouble } from "./live.js";
 import { store } from "./store.js";
+import { keys } from "./keys.js";
 
 const pages = {
   section: ["Section", store],
+  keys: ["Keys", keys],
 };
 
 const main = document.getElementById("main"), core = document.getElementById("core");
