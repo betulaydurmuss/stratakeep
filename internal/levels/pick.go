@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"math"
+	"slices"
 )
 
 // The strategies. Leveled keeps one run per level, which is good for reading
@@ -149,4 +150,17 @@ func span(files []*File) (first, last []byte) {
 		}
 	}
 	return first, last
+}
+
+// Older reports whether tables outside of the merge may have older versions
+// of a key than its result will hold.
+func (j *Job) Older(v *Version, user []byte) bool {
+	for level := j.To; level < Count; level++ {
+		for _, r := range v.Levels[level] {
+			if f := r.Find(user); f != nil && !slices.Contains(j.Inputs, f) {
+				return true
+			}
+		}
+	}
+	return false
 }

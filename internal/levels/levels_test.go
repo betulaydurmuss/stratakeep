@@ -121,3 +121,13 @@ func TestTiered(t *testing.T) {
 		t.Errorf("last level: %+v", j)
 	}
 }
+
+func TestOlder(t *testing.T) {
+	v := build(t, f(1, 1, 1, "a", "f"), f(2, 2, 2, "a", "c"), f(3, 2, 2, "x", "z"), f(4, 4, 4, "e", "h"))
+	j := &Job{Inputs: []*File{v.Levels[1][0].Files[0], v.Levels[2][0].Files[0]}, To: 2}
+	for user, want := range map[string]bool{"a": false, "d": false, "e": true, "f": true, "y": true} {
+		if j.Older(v, []byte(user)) != want {
+			t.Error(user)
+		}
+	}
+}
