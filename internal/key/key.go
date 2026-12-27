@@ -67,3 +67,18 @@ func Compare(a, b []byte) int {
 	}
 	return 0
 }
+
+// Separator returns a short internal key that is not before a, but before b.
+// An index needs no more than that to tell two blocks apart.
+func Separator(a, b []byte) []byte {
+	x, y := User(a), User(b)
+	n := 0
+	for n < len(x) && n < len(y) && x[n] == y[n] {
+		n++
+	}
+	if n < len(x) && n < len(y) && x[n]+1 < y[n] {
+		short := append(append([]byte{}, x[:n]...), x[n]+1)
+		return Make(short, MaxSeq, Set)
+	}
+	return bytes.Clone(a)
+}

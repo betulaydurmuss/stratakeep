@@ -29,3 +29,25 @@ func TestOrder(t *testing.T) {
 		t.Error("valid")
 	}
 }
+
+func TestSeparator(t *testing.T) {
+	if s := Separator(Make([]byte("apple pie"), 4, Set), Make([]byte("cherry"), 4, Set)); string(User(s)) != "b" {
+		t.Errorf("%q", s)
+	}
+	for range 20000 {
+		word := func() []byte {
+			b := make([]byte, rand.IntN(4))
+			for i := range b {
+				b[i] = []byte{0, 1, 'a', 'b', 'd', 254, 255}[rand.IntN(7)]
+			}
+			return Make(b, rand.Uint64N(4), Set)
+		}
+		a, b := word(), word()
+		if Compare(a, b) >= 0 {
+			continue
+		}
+		if s := Separator(a, b); Compare(a, s) > 0 || Compare(s, b) >= 0 {
+			t.Fatalf("%q is not between %q and %q", s, a, b)
+		}
+	}
+}
