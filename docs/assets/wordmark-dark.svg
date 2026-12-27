@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="430" height="96" viewBox="0 0 430 96">
+  <path fill="#7ba046" d="M10 10h56v18H10z"/><path fill="#6d584c" d="M10 28h56v17H10z"/><path fill="#a9764a" d="M10 45h56v20H10z"/><path fill="#8d959b" d="M10 65h56v21H10z"/>
+  <path d="M38 4v52" stroke="#4aa3e8" stroke-width="5"/><circle cx="38" cy="56" r="7" fill="#4aa3e8" stroke="#fff" stroke-width="2"/>
+  <text x="86" y="54" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="46" font-weight="700" fill="#f1f1ee">stratakeep</text>
+  <text x="88" y="79" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="17" fill="#b3b8bc">a key-value store you can look into</text>
+</svg>
