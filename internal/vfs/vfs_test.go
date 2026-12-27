@@ -3,8 +3,10 @@ package vfs
 import (
 	"errors"
 	"io/fs"
+	"math/rand/v2"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -106,4 +108,43 @@ func TestLock(t *testing.T) {
 		}
 		_ = l.Close()
 	})
+}
+
+func TestCrash(t *testing.T) {
+	m := NewMem()
+	f := write(t, m, "d/log", "kept")
+	if err := errors.Join(f.Sync(), m.SyncDir("d")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Write([]byte(" lost")); err != nil {
+		t.Fatal(err)
+	}
+	if err := write(t, m, "d/new", "synced, but its name was not").Sync(); err != nil {
+		t.Fatal(err)
+	}
+	after := m.Crash(nil)
+	if names, _ := after.List("d"); len(names) != 1 || text(t, after, "d/log") != "kept" {
+		t.Error(names)
+	}
+	// A rename that was not synced leaves both files as they were.
+	if err := m.Rename("d/new", "d/log"); err != nil {
+		t.Fatal(err)
+	}
+	if text(t, m.Crash(nil), "d/log") != "kept" {
+		t.Error("the rename was kept")
+	}
+	seen := map[string]bool{}
+	for i := range uint64(300) {
+		after := m.Crash(rand.New(rand.NewPCG(i, 1)))
+		s := text(t, after, "d/log")
+		if !strings.HasPrefix(s, "kept") && !strings.HasPrefix(s, "synced") {
+			t.Fatalf("%q", s)
+		}
+		seen[s] = true
+	}
+	for _, s := range []string{"kept", "kept lo", "kept lost", "kept\x00", "synced, but its name was not"} {
+		if !seen[s] {
+			t.Errorf("never saw %q", s)
+		}
+	}
 }
