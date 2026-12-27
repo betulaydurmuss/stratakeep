@@ -66,6 +66,12 @@ func TestBasics(t *testing.T) {
 	ok(t, db.Delete([]byte("a")))
 	ok(t, db.Delete([]byte("never there")))
 	gone(t, db.Get, "a")
+	if has, err := db.Has([]byte("empty")); !has || err != nil {
+		t.Error(has, err)
+	}
+	if has, err := db.Has([]byte("a")); has || err != nil {
+		t.Error(has, err)
+	}
 	if _, err := Open(dir, nil); !errors.Is(err, ErrLocked) {
 		t.Error("opened twice", err)
 	}

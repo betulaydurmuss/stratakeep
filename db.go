@@ -242,6 +242,15 @@ func (db *DB) get(k []byte) ([]byte, error) {
 	return append([]byte{}, value...), nil
 }
 
+// Has reports whether a key is there.
+func (db *DB) Has(k []byte) (bool, error) {
+	_, err := db.Get(k)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // find returns the newest version of a key that the view can see, also if it
 // is a deletion.
 func (v view) find(user []byte) (found, value []byte, err error) {
