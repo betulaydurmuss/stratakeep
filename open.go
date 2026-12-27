@@ -215,8 +215,9 @@ func (db *DB) begin() error {
 		return errors.Join(err, db.man.Close())
 	}
 	db.install(version)
-	db.done.Add(1)
+	db.done.Add(2)
 	go db.flushes()
+	go db.merges()
 	return nil
 }
 

@@ -42,6 +42,41 @@ func (db *DB) flushes() {
 	}
 }
 
+// merges works until nothing is left to merge, and waits for more.
+func (db *DB) merges() {
+	defer db.done.Done()
+	for {
+		db.mu.Lock()
+		ok := db.wait(func() bool { return db.pick(true) != nil })
+		db.mu.Unlock()
+		if !ok {
+			return
+		}
+		db.merging.Lock()
+		db.mu.Lock()
+		j := db.pick(false)
+		db.mu.Unlock()
+		var err error
+		if j != nil {
+			err = db.merge(j)
+		}
+		db.merging.Unlock()
+		if !db.report(err) {
+			return
+		}
+	}
+}
+
+// pick returns the next merge. With look nothing moves on.
+func (db *DB) pick(look bool) *levels.Job {
+	cursors := db.cursors
+	j := db.opt.levels().Pick(db.state.version, &cursors)
+	if !look {
+		db.cursors = cursors
+	}
+	return j
+}
+
 // report stops the store after an error in the background.
 func (db *DB) report(err error) bool {
 	if err == nil {
@@ -238,6 +273,75 @@ func (db *DB) rollManifest() error {
 		}
 	}
 	return err
+}
+
+// merge does a job. The caller holds merging.
+func (db *DB) merge(j *levels.Job) error {
+	start := time.Now()
+	e := Event{Kind: "merge", Reason: j.Reason, To: j.To, In: numbers(j.Inputs)}
+	out := make([]uint64, len(j.Inputs))
+	for i, f := range j.Inputs {
+		out[i] = f.Num
+		e.BytesIn += f.Size
+		if len(e.From) == 0 || e.From[len(e.From)-1] != f.Level {
+			e.From = append(e.From, f.Level)
+		}
+	}
+	var b built
+	if j.Move {
+		moved := *j.Inputs[0]
+		moved.Level, moved.Run = j.To, j.Run
+		if j.Run == 0 {
+			moved.Run = db.number()
+		}
+		b.files, e.Kind, e.BytesOut, e.Entries = []*levels.File{&moved}, "move", moved.Size, moved.Entries
+	} else {
+		var err error
+		if b, err = db.rewrite(j); err != nil {
+			return err
+		}
+		e.BytesOut, e.Entries, e.Dropped = b.bytes, b.entries, b.dropped
+		db.count.mergedIn.Add(e.BytesIn)
+		db.count.mergedOut.Add(b.bytes)
+	}
+	e.Out, e.Took = numbers(b.files), time.Since(start)
+	db.mu.Lock()
+	clean, err := db.commit(manifest.Edit{Edit: levels.Edit{Out: out, In: b.files}}, nil)
+	if err == nil {
+		db.note(e)
+	}
+	db.mu.Unlock()
+	clean()
+	return err
+}
+
+// rewrite merges the tables of a job into new ones.
+func (db *DB) rewrite(j *levels.Job) (built, error) {
+	v, err := db.view()
+	if err != nil {
+		return built{}, errStopped
+	}
+	defer v.release()
+	db.mu.Lock()
+	views := db.views()
+	db.mu.Unlock()
+	// Tables of one run are read one after the other.
+	runs := map[[2]uint64]*levels.Run{}
+	var order [][2]uint64
+	for _, f := range j.Inputs {
+		at := [2]uint64{uint64(f.Level), f.Run} //nolint:gosec // 0 to 6
+		if runs[at] == nil {
+			runs[at] = &levels.Run{}
+			order = append(order, at)
+		}
+		runs[at].Files = append(runs[at].Files, f)
+	}
+	var list []merge.Iter
+	for _, at := range order {
+		list = append(list, db.chain(runs[at].Files, false))
+	}
+	keep := merge.NewKeeper(views, func(user []byte) bool { return j.Older(v.version, user) })
+	return db.build(merge.New(list...), keep, j.To, j.Run)
 }
 
 // chain goes through the tables of a run.

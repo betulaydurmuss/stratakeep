@@ -71,15 +71,17 @@ type DB struct {
 	man     *manifest.Log
 	log     uint64 // as in the manifest
 	next    uint64
+	cursors [levels.Count][]byte
 	failed  error
 	closed  bool
 	events  []Event
 	eventID uint64
 
-	stop  atomic.Bool
-	done  sync.WaitGroup
-	count counters
-	found Recovery
+	stop    atomic.Bool
+	merging sync.Mutex // held while tables are merged
+	done    sync.WaitGroup
+	count   counters
+	found   Recovery
 }
 
 // memtable is a list in memory with the log that has the same entries.
@@ -332,6 +334,9 @@ func (db *DB) Close() error {
 	db.turn.Lock()
 	defer db.turn.Unlock()
 	db.done.Wait()
+	// A merge or flush that was asked for has to see the end, too.
+	db.merging.Lock()
+	defer db.merging.Unlock()
 
 	var err error
 	db.mu.Lock()
