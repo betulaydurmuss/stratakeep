@@ -52,3 +52,12 @@ func TestScan(t *testing.T) {
 	}
 	try(t, []use{{"scan " + d + " a -from b", 1, "either"}})
 }
+
+func TestExplain(t *testing.T) {
+	d := filled(t)
+	try(t, []use{
+		{"explain " + d + " apple", 0, "memory"},
+		{"explain -format json " + d + " plum", 0, `"found": false`},
+		{"explain -format xml " + d + " plum", 1, "xml"},
+	})
+}

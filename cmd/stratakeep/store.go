@@ -15,6 +15,7 @@ func init() {
 	register(command{"put", "set a key", putCmd})
 	register(command{"del", "delete keys", delCmd})
 	register(command{"scan", "list keys in order", scanCmd})
+	register(command{"explain", "show where a key is looked for", explainCmd})
 }
 
 // store are the flags about how a store is opened for writing.
@@ -175,5 +176,29 @@ func scanCmd(args []string, stdout, stderr io.Writer) error {
 			}
 		}
 		return it.Close()
+	})
+}
+
+func explainCmd(args []string, stdout, stderr io.Writer) error {
+	fs := newFlags("explain", stderr, "DIR KEY")
+	isHex := fs.Bool("hex", false, "the key is given in hex")
+	format := fs.format()
+	if err := fs.read(args); err != nil {
+		return err
+	}
+	if err := errors.Join(fs.want(2, 2), report.CheckFormat(*format)); err != nil {
+		return err
+	}
+	k, err := keyOf(fs.args[1], *isHex)
+	if err != nil {
+		return err
+	}
+	db, err := reading(fs.args[0])
+	return with(db, err, func(db *stratakeep.DB) error {
+		p, err := db.Explain(k)
+		if err != nil {
+			return err
+		}
+		return report.Path(stdout, *format, k, p)
 	})
 }
