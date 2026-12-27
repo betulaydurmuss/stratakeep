@@ -1,0 +1,36 @@
+package main
+
+import (
+	"path/filepath"
+	"testing"
+)
+
+// filled returns the directory of a store with some fruit in it.
+func filled(t *testing.T) string {
+	t.Helper()
+	dir := filepath.ToSlash(filepath.Join(t.TempDir(), "s"))
+	try(t, []use{
+		{"put " + dir + " apple green", 0, ""},
+		{"put " + dir + " pear yellow", 0, ""},
+		{"put " + dir + " -hex ff00 raw", 0, ""},
+	})
+	return dir
+}
+
+func TestGetPutDel(t *testing.T) {
+	d := filled(t)
+	try(t, []use{
+		{"get " + d + " apple", 0, "green\n"},
+		{"get -hex " + d + " ff00", 0, "raw\n"},
+		{"get -hex " + d + " xyz", 1, "invalid byte"},
+		{"get " + d + " plum", 1, "not"},
+		{"get " + d, 2, "usage:"},
+		{"get " + d + "x apple", 1, "no store"},
+		{"put " + d + " -- -k -v", 0, ""},
+		{"get " + d + " -- -k", 0, "-v\n"},
+		{"del " + d + " apple -hex", 1, "key"},
+		{"del " + d + " apple pear", 0, ""},
+		{"get " + d + " apple", 1, "not"},
+		{"del " + d + "x apple", 1, "no store"},
+	})
+}
