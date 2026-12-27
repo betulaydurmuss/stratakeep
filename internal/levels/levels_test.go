@@ -105,3 +105,19 @@ func TestLeveled(t *testing.T) {
 		t.Error("limits")
 	}
 }
+
+func TestTiered(t *testing.T) {
+	c := Config{Strategy: Tiered, Runs: 3}
+	var cur [Count][]byte
+	if j := c.Pick(build(t, f(1, 0, 1, "a", "b"), f(2, 0, 2, "a", "b"), f(3, 1, 3, "a", "b")), &cur); j != nil {
+		t.Error(j)
+	}
+	j := c.Pick(build(t, f(1, 1, 1, "a", "b"), f(2, 1, 2, "a", "b"), f(3, 1, 3, "a", "b"), f(9, 2, 9, "a", "z")), &cur)
+	if j == nil || nums(j.Inputs) != "3 2 1" || j.To != 2 || j.Run != 0 || j.Move {
+		t.Errorf("%+v", j)
+	}
+	j = c.Pick(build(t, f(1, 6, 1, "a", "b"), f(2, 6, 2, "a", "b"), f(3, 6, 3, "a", "b")), &cur)
+	if j == nil || j.To != 6 {
+		t.Errorf("last level: %+v", j)
+	}
+}

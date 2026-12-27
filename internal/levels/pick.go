@@ -73,6 +73,9 @@ func (c Config) Pick(v *Version, cursors *[Count][]byte) *Job {
 	if score < 1 {
 		return nil
 	}
+	if c.Strategy == Tiered {
+		return c.tier(v, level)
+	}
 	if level > 0 && len(v.Levels[level]) > 1 {
 		return &Job{Reason: fmt.Sprintf("level %d has %d runs", level, len(v.Levels[level])), Inputs: all(v.Levels[level]), To: level}
 	}
@@ -85,6 +88,14 @@ func all(runs []*Run) []*File {
 		list = append(list, r.Files...)
 	}
 	return list
+}
+
+// tier merges all runs of a level into one of the next.
+func (c Config) tier(v *Version, level int) *Job {
+	return &Job{
+		Reason: fmt.Sprintf("level %d has %d runs", level, len(v.Levels[level])),
+		Inputs: all(v.Levels[level]), To: min(level+1, Count-1),
+	}
 }
 
 // sink merges tables of a level into the run of the next: all of level 0,
