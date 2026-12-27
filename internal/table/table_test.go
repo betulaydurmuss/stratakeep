@@ -107,6 +107,40 @@ func TestGet(t *testing.T) {
 	}
 }
 
+func TestIter(t *testing.T) {
+	const n = 300
+	_, r := make2(t, vfs.NewMem(), n, small)
+	for _, keep := range []bool{true, false} {
+		it := r.Iter(keep)
+		count := 0
+		for it.First(); it.Valid(); it.Next() {
+			count++
+		}
+		if count != n+43 || it.Err() != nil {
+			t.Fatal(count, it.Err())
+		}
+		for i := range n {
+			for _, at := range []int{2*i - 1, 2 * i} {
+				if it.SeekGE(key.Make(user(at), key.MaxSeq, key.Set)); !it.Valid() || !bytes.Equal(key.User(it.Key()), user(2*i)) {
+					t.Fatal("not before", at)
+				}
+			}
+			if it.SeekLT(key.Make(user(2*i+1), key.MaxSeq, key.Set)); !it.Valid() || !bytes.Equal(key.User(it.Key()), user(2*i)) {
+				t.Fatal("before", 2*i+1)
+			}
+		}
+		if it.SeekLT(key.Make(user(0), key.MaxSeq, key.Set)); it.Valid() {
+			t.Error("something is before the first")
+		}
+		if it.SeekGE(key.Make(user(2*n), 0, key.Set)); it.Valid() || it.Err() != nil {
+			t.Error("something is behind the last", it.Err())
+		}
+		if it.Last(); !it.Valid() || !bytes.Equal(key.User(it.Key()), user(2*n-2)) {
+			t.Error("last")
+		}
+	}
+}
+
 func TestWriterRefuses(t *testing.T) {
 	w := NewWriter(&bytes.Buffer{}, small)
 	if _, _, err := w.Finish(); err == nil {
