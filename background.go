@@ -240,6 +240,29 @@ func (db *DB) rollManifest() error {
 	return err
 }
 
+// chain goes through the tables of a run.
+func (db *DB) chain(files []*levels.File, cached bool) *merge.Chain {
+	links := make([]merge.Link, len(files))
+	for i, f := range files {
+		links[i] = merge.Link{Min: f.Min, Max: f.Max, Open: func() (merge.Iter, error) {
+			r, err := db.table(f.Num)
+			if err != nil {
+				return nil, err
+			}
+			return namedIter{r.Iter(cached), f.Num}, nil
+		}}
+	}
+	return merge.NewChain(links)
+}
+
+// namedIter says in its error which table it was.
+type namedIter struct {
+	*table.Iter
+	num uint64
+}
+
+func (i namedIter) Err() error { return damaged(manifest.TableName(i.num), i.Iter.Err()) }
+
 func numbers(files []*levels.File) []uint64 {
 	list := make([]uint64, len(files))
 	for i, f := range files {

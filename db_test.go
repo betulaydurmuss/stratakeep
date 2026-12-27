@@ -3,6 +3,7 @@ package stratakeep
 import (
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"path/filepath"
 	"testing"
 )
@@ -126,4 +127,33 @@ func TestTooLarge(t *testing.T) {
 	if v, err := db.Get([]byte("big")); err != nil || len(v) != len(big) {
 		t.Error(len(v), err)
 	}
+}
+
+// model is what the store should have.
+type model map[string]string
+
+func (m model) copy() model {
+	c := model{}
+	for k, v := range m {
+		c[k] = v
+	}
+	return c
+}
+
+// step does the same random writes to a store and to the model.
+func (m model) step(t *testing.T, db *DB, r *rand.Rand, keys int) {
+	t.Helper()
+	var b Batch
+	for range 1 + r.IntN(4) {
+		k := name(r.IntN(keys))
+		if r.IntN(4) == 0 {
+			b.Delete([]byte(k))
+			delete(m, k)
+		} else {
+			v := fmt.Sprint(r.Uint32(), "-", k, "-", r.Uint64())
+			b.Put([]byte(k), []byte(v))
+			m[k] = v
+		}
+	}
+	ok(t, db.Write(&b))
 }
