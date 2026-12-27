@@ -157,3 +157,18 @@ func TestMissingFiles(t *testing.T) {
 		t.Error("log", err)
 	}
 }
+
+func TestCutLog(t *testing.T) {
+	sys := damagedStore(t)
+	log := find(t, sys, ".log")
+	data, err := vfs.ReadFile(sys, log)
+	ok(t, err)
+	ok(t, vfs.WriteFile(sys, log, append(data, 1, 2, 3)))
+	db, err := OpenOn(sys, "d", nil)
+	ok(t, err)
+	if r := db.Recovered(); r.Writes != 1 || r.Lost != 3 {
+		t.Errorf("%+v", r)
+	}
+	want(t, db.Get, "log", "only")
+	ok(t, db.Close())
+}
