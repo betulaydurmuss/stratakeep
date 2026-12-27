@@ -219,3 +219,6 @@ func (db *DB) begin() error {
 	go db.flushes()
 	return nil
 }
+
+// Recovered tells what Open found in the logs.
+func (db *DB) Recovered() Recovery { return db.found }

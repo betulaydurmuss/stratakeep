@@ -87,6 +87,9 @@ func TestBasics(t *testing.T) {
 
 	db, err = Open(dir, nil)
 	ok(t, err)
+	if r := db.Recovered(); r.Logs != 1 || r.Writes != 6 || r.Lost != 0 {
+		t.Errorf("%+v", r)
+	}
 	want(t, db.Get, "", "the empty key")
 	gone(t, db.Get, "a")
 	ok(t, db.Close())
