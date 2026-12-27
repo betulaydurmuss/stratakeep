@@ -10,10 +10,13 @@ import (
 	"time"
 
 	"github.com/betulaydurmuss/stratakeep"
+	"github.com/betulaydurmuss/stratakeep/internal/bench"
 	"github.com/betulaydurmuss/stratakeep/internal/check"
+	"github.com/betulaydurmuss/stratakeep/internal/crash"
 	"github.com/betulaydurmuss/stratakeep/internal/inspect"
 	"github.com/betulaydurmuss/stratakeep/internal/levels"
 	"github.com/betulaydurmuss/stratakeep/internal/manifest"
+	"github.com/betulaydurmuss/stratakeep/internal/measure"
 	"github.com/betulaydurmuss/stratakeep/internal/salvage"
 	sst "github.com/betulaydurmuss/stratakeep/internal/table"
 )
@@ -114,6 +117,20 @@ func TestCheck(t *testing.T) {
 func TestRepair(t *testing.T) {
 	r := &salvage.Report{To: "new", Guessed: true, Keys: 5, Losses: []salvage.Loss{{File: "x.sst", What: "gone"}}}
 	writes(t, func(w io.Writer, f string) error { return Repair(w, f, r) }, "Saved 5 keys", "into new", "may be back", "gone")
+}
+
+func TestBench(t *testing.T) {
+	r := []bench.Result{{Config: bench.Config{Workload: "read", Ops: 10}, PerSec: 1234.4, Summary: measure.Summary{P50: 1500}, Tables: 1.5, Blocks: .75}, {Config: bench.Config{Workload: "fill"}, WriteAmp: 4.25}}
+	writes(t, func(w io.Writer, f string) error { return Bench(w, f, r) }, "read", "1234", "1.5 µs", "1.50", "0.75", "4.2")
+}
+
+func TestCrash(t *testing.T) {
+	r := &crash.Report{Config: crash.Config{Writes: 9}, Points: []crash.Point{{Op: "write", Acked: 3, Kept: 3}, {Op: "write", Acked: 5, Kept: 5}, {Op: "sync", Acked: 5, Kept: 6}}}
+	writes(t, func(w io.Writer, f string) error { return Crash(w, f, r) }, "9 batches", "at 3 changes", "Every batch whose write had returned was there")
+	r.Points[1].Kept = 1
+	writes(t, func(w io.Writer, f string) error { return Crash(w, f, r) }, "gone at 1 points, at most 4")
+	r.Points[2].Error = "odd content"
+	writes(t, func(w io.Writer, f string) error { return Crash(w, f, r) }, "Damaged at 1 points", "odd content")
 }
 
 type full struct{}
