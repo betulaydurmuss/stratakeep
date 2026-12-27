@@ -5,8 +5,10 @@ import (
 	"io"
 	"strings"
 
+	"github.com/betulaydurmuss/stratakeep/internal/check"
 	"github.com/betulaydurmuss/stratakeep/internal/inspect"
 	"github.com/betulaydurmuss/stratakeep/internal/manifest"
+	"github.com/betulaydurmuss/stratakeep/internal/salvage"
 )
 
 // TableFile writes what is in a table.
@@ -97,5 +99,53 @@ func ManifestFile(w io.Writer, format, name string, list []manifest.Edit) error 
 		rows = append(rows, []string{num(e.Seq), log, strings.Join(out, ", "), strings.Join(in, ", ")})
 	}
 	table(&b, format, []string{"Write", "Log", "Tables out", "Tables in"}, rows)
+	return finish(w, &b)
+}
+
+// Check writes what a check found.
+func Check(w io.Writer, format string, r *check.Report) error {
+	if format == JSON {
+		return writeJSON(w, r)
+	}
+	var b strings.Builder
+	state := "nothing is wrong"
+	if !r.OK() {
+		state = "damaged"
+	}
+	heading(&b, format, 1, fmt.Sprintf("%s: %s. Read %s with %s and %d entries, and %s with %s.", r.Dir, state,
+		plural(r.Tables, "table"), plural(r.Blocks, "block"), r.Entries, plural(r.Logs, "log"), plural(r.Writes, "write")))
+	if len(r.Findings) > 0 {
+		b.WriteString("\n")
+		var rows [][]string
+		for _, f := range r.Findings {
+			level := "note"
+			if f.Bad {
+				level = "bad"
+			}
+			rows = append(rows, []string{level, f.File, f.What})
+		}
+		table(&b, format, []string{"Level", "File", "What"}, rows)
+	}
+	return finish(w, &b)
+}
+
+// Repair writes what was saved.
+func Repair(w io.Writer, format string, r *salvage.Report) error {
+	if format == JSON {
+		return writeJSON(w, r)
+	}
+	var b strings.Builder
+	heading(&b, format, 1, fmt.Sprintf("Saved %s from %s and %s into %s.", plural(r.Keys, "key"), plural(r.Tables, "table"), plural(r.Logs, "log"), r.To))
+	if r.Guessed {
+		b.WriteString("There was no manifest to go by: keys that were deleted may be back.\n")
+	}
+	if len(r.Losses) > 0 {
+		b.WriteString("\n")
+		var rows [][]string
+		for _, l := range r.Losses {
+			rows = append(rows, []string{l.File, l.What})
+		}
+		table(&b, format, []string{"File", "Lost"}, rows)
+	}
 	return finish(w, &b)
 }

@@ -10,9 +10,11 @@ import (
 	"time"
 
 	"github.com/betulaydurmuss/stratakeep"
+	"github.com/betulaydurmuss/stratakeep/internal/check"
 	"github.com/betulaydurmuss/stratakeep/internal/inspect"
 	"github.com/betulaydurmuss/stratakeep/internal/levels"
 	"github.com/betulaydurmuss/stratakeep/internal/manifest"
+	"github.com/betulaydurmuss/stratakeep/internal/salvage"
 	sst "github.com/betulaydurmuss/stratakeep/internal/table"
 )
 
@@ -101,6 +103,17 @@ func TestLogFile(t *testing.T) {
 func TestManifestFile(t *testing.T) {
 	list := []manifest.Edit{{Edit: levels.Edit{In: []*levels.File{file()}, Out: []uint64{3, 4}}, Log: 5, Seq: 70}, {}}
 	writes(t, func(w io.Writer, f string) error { return ManifestFile(w, f, "M", list) }, "M: 2 edits", "12 in level 1", "3, 4", "70")
+}
+
+func TestCheck(t *testing.T) {
+	r := &check.Report{Dir: "d", Tables: 2, Findings: []check.Finding{{Bad: true, File: "x.sst", What: "bad block"}, {File: "y.log", What: "loose end"}}}
+	writes(t, func(w io.Writer, f string) error { return Check(w, f, r) }, "d: damaged", "2 tables", "bad block", "note")
+	writes(t, func(w io.Writer, f string) error { return Check(w, f, &check.Report{Dir: "d"}) }, "nothing is wrong")
+}
+
+func TestRepair(t *testing.T) {
+	r := &salvage.Report{To: "new", Guessed: true, Keys: 5, Losses: []salvage.Loss{{File: "x.sst", What: "gone"}}}
+	writes(t, func(w io.Writer, f string) error { return Repair(w, f, r) }, "Saved 5 keys", "into new", "may be back", "gone")
 }
 
 type full struct{}
