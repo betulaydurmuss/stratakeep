@@ -4,11 +4,13 @@ import { connect, leave, live, trouble } from "./live.js";
 import { store } from "./store.js";
 import { keys } from "./keys.js";
 import { tables } from "./tables.js";
+import { log } from "./log.js";
 
 const pages = {
   section: ["Section", store],
   keys: ["Keys", keys],
   tables: ["Tables", tables],
+  log: ["Log", log],
 };
 
 const main = document.getElementById("main"), core = document.getElementById("core");
