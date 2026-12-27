@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"sync"
 	"testing"
 )
 
@@ -40,4 +41,24 @@ func TestNoCache(t *testing.T) {
 	if _, ok := c.Get(Key{1, 1}); ok || c.Stats() != (Stats{}) {
 		t.Error("kept something")
 	}
+}
+
+func TestTogether(t *testing.T) {
+	c := New(16 * 200)
+	var wg sync.WaitGroup
+	for g := range uint64(4) {
+		wg.Go(func() {
+			for i := range uint64(5000) {
+				k := Key{i % 5, i % 97}
+				if b, ok := c.Get(k); ok && b[0] != byte(k.Offset) {
+					t.Error("another block")
+				}
+				c.Put(k, []byte{byte(k.Offset), byte(g)})
+				if i%500 == 0 {
+					c.Forget(g)
+				}
+			}
+		})
+	}
+	wg.Wait()
 }
