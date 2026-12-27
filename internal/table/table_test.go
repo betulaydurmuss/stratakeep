@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/betulaydurmuss/stratakeep/internal/bloom"
@@ -150,5 +151,34 @@ func TestWriterRefuses(t *testing.T) {
 	_ = w.Add(key.Make([]byte("b"), 1, key.Set), nil)
 	if err := w.Add(key.Make([]byte("a"), 1, key.Set), nil); !errors.Is(err, ErrOrder) {
 		t.Error(err)
+	}
+}
+
+func TestVerify(t *testing.T) {
+	fs := vfs.NewMem()
+	p, r := make2(t, fs, 500, small)
+	if wrong := r.Verify(); wrong != nil {
+		t.Fatal(wrong)
+	}
+	list, err := r.Blocks(nil)
+	if err != nil || len(list) != p.Blocks || string(list[0].First) != string(user(0)) {
+		t.Fatal(len(list), err)
+	}
+	if err := fs.Damage("t.sst", int(list[3].Offset)+9); err != nil {
+		t.Fatal(err)
+	}
+	r = reopen(t, fs)
+	if wrong := r.Verify(); len(wrong) != 1 || !strings.Contains(wrong[0], fmt.Sprintf("block at %d", list[3].Offset)) {
+		t.Error(wrong)
+	}
+	got := 0
+	if _, err := r.Blocks(func(_, _ []byte) error { got++; return nil }); err != nil || got != int(p.Entries)-list[3].Entries {
+		t.Error("the other blocks", got, err)
+	}
+	it := r.Iter(true)
+	for it.First(); it.Valid(); it.Next() {
+	}
+	if !errors.Is(it.Err(), ErrCorrupt) {
+		t.Error(it.Err())
 	}
 }
