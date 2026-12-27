@@ -55,6 +55,27 @@ func TestTable(t *testing.T) {
 	}
 }
 
+func TestLog(t *testing.T) {
+	sys, table, path := store(t)
+	n := 0
+	l, err := OpenLog(sys, path, 3, func(Entry) { n++ })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 20 || l.Writes != 20 || l.Records != 20 || len(l.Last) != 3 || !l.Last[2].Entries[0].Delete || string(l.Last[2].Entries[0].Key) != "k019" || l.Damage != "" {
+		t.Errorf("%d %+v", n, l)
+	}
+	if err := sys.Damage(path, int(l.Last[0].Offset)+9); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ = OpenLog(sys, path, 3, nil); l.Writes != 17 || !l.More || l.Loose == 0 || l.Damage == "" {
+		t.Errorf("%+v", l)
+	}
+	if l, err := OpenLog(sys, table, 3, nil); err != nil || l.Damage == "" {
+		t.Error("a table is no log", err)
+	}
+}
+
 func TestKindOf(t *testing.T) {
 	for name, want := range map[string]Kind{"a/000001.sst": KindTable, "000001.log": KindLog, "MANIFEST-000004": KindManifest, "CURRENT": "", "x": ""} {
 		if k, err := KindOf(name); k != want || (err == nil) != (want != "") {
