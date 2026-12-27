@@ -38,6 +38,6 @@ func TestUsage(t *testing.T) {
 		{"", 2, "usage: stratakeep <command>"},
 		{"help", 2, "commands:"},
 		{"nope", 2, `unknown command "nope"`},
-		{"get -nope", 2, "not defined"},
+		{"scan -nope", 2, "not defined"},
 	})
 }

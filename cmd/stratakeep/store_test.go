@@ -2,6 +2,7 @@ package main
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -33,4 +34,21 @@ func TestGetPutDel(t *testing.T) {
 		{"get " + d + " apple", 1, "not"},
 		{"del " + d + "x apple", 1, "no store"},
 	})
+}
+
+func TestScan(t *testing.T) {
+	d := filled(t)
+	for args, want := range map[string]string{
+		"scan ~":                      "apple\tgreen\npear\tyellow\n\"\\xff\\x00\"\traw\n",
+		"scan ~ -keys -limit 2":       "apple\npear\n",
+		"scan ~ -keys p":              "pear\n",
+		"scan ~ -keys -from b":        "pear\n\"\\xff\\x00\"\n",
+		"scan ~ -keys -to b":          "apple\n",
+		"scan ~ -reverse -keys -to z": "pear\napple\n",
+	} {
+		if code, out, e := call(strings.Fields(strings.Replace(args, "~", d, 1))...); code != 0 || out != want {
+			t.Errorf("%s: %d %q %s", args, code, out, e)
+		}
+	}
+	try(t, []use{{"scan " + d + " a -from b", 1, "either"}})
 }

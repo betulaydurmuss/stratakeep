@@ -14,6 +14,7 @@ func init() {
 	register(command{"get", "print the value of a key", getCmd})
 	register(command{"put", "set a key", putCmd})
 	register(command{"del", "delete keys", delCmd})
+	register(command{"scan", "list keys in order", scanCmd})
 }
 
 // store are the flags about how a store is opened for writing.
@@ -124,4 +125,55 @@ func delCmd(args []string, _, stderr io.Writer) error {
 	opt.MustExist = true
 	db, err := stratakeep.Open(fs.args[0], opt)
 	return with(db, err, func(db *stratakeep.DB) error { return db.Write(&b) })
+}
+
+func scanCmd(args []string, stdout, stderr io.Writer) error {
+	fs := newFlags("scan", stderr, "DIR [PREFIX]")
+	from := fs.String("from", "", "start with this key")
+	to := fs.String("to", "", "stop before this key")
+	limit := fs.Int("limit", 0, "stop after so many keys")
+	reverse := fs.Bool("reverse", false, "start with the last key")
+	keys := fs.Bool("keys", false, "print only the keys")
+	if err := fs.read(args); err != nil {
+		return err
+	}
+	if err := fs.want(1, 2); err != nil {
+		return err
+	}
+	var lower, upper []byte
+	if len(fs.args) == 2 {
+		if *from != "" || *to != "" {
+			return errors.New("give either a prefix or -from and -to")
+		}
+		lower, upper = stratakeep.Prefix([]byte(fs.args[1]))
+	} else {
+		lower = []byte(*from)
+		if *to != "" {
+			upper = []byte(*to)
+		}
+	}
+	db, err := reading(fs.args[0])
+	return with(db, err, func(db *stratakeep.DB) error {
+		it, err := db.Iter(lower, upper)
+		if err != nil {
+			return err
+		}
+		start, step := it.First, it.Next
+		if *reverse {
+			start, step = it.Last, it.Prev
+		}
+		n := 0
+		for start(); it.Valid() && (*limit <= 0 || n < *limit); step() {
+			n++
+			line := report.Name(it.Key())
+			if !*keys {
+				line += "\t" + report.Name(it.Value())
+			}
+			if _, err := fmt.Fprintln(stdout, line); err != nil {
+				_ = it.Close()
+				return err
+			}
+		}
+		return it.Close()
+	})
 }
