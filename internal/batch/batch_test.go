@@ -1,6 +1,7 @@
 package batch
 
 import (
+	"bytes"
 	"fmt"
 	"testing"
 
@@ -26,4 +27,23 @@ func TestEach(t *testing.T) {
 			t.Error("took", bad)
 		}
 	}
+}
+
+func FuzzEach(f *testing.F) {
+	f.Add(sample())
+	f.Fuzz(func(t *testing.T, b []byte) {
+		if len(b) < Head {
+			return
+		}
+		again := bytes.Clone(b[:Head])
+		err := Each(b, func(_ uint64, kind key.Kind, k, v []byte) { again = Append(again, kind, k, v) })
+		if err != nil {
+			return
+		}
+		n, m := 0, 0
+		_ = Each(b, func(uint64, key.Kind, []byte, []byte) { n++ })
+		if Each(again, func(uint64, key.Kind, []byte, []byte) { m++ }) != nil || n != m {
+			t.Error("does not read back")
+		}
+	})
 }
