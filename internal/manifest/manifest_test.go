@@ -106,6 +106,31 @@ func TestDamaged(t *testing.T) {
 	}
 }
 
+// TestCreateAndCrash stops at every step of replacing a manifest.
+func TestCreateAndCrash(t *testing.T) {
+	for stop := range 8 {
+		sys := vfs.NewMem()
+		store(t, sys)
+		old, _, err := Read(sys, "d", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, broken := 0, errors.New("power")
+		sys.Hook = func(string, string) error {
+			if n++; n > stop {
+				return broken
+			}
+			return nil
+		}
+		_, err = Create(sys, "d", 9, old)
+		after := sys.Crash(nil)
+		s, num, readErr := Read(after, "d", nil)
+		if readErr != nil || s.Seq != 200 || err == nil && num != 9 {
+			t.Error(stop, num, readErr, err)
+		}
+	}
+}
+
 func TestNames(t *testing.T) {
 	if n, ok := Number(Name(1234567)); !ok || n != 1234567 {
 		t.Error(n, ok)
