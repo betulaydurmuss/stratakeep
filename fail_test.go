@@ -2,7 +2,9 @@ package stratakeep
 
 import (
 	"errors"
+	"math/rand/v2"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -11,6 +13,55 @@ import (
 )
 
 var errDisk = errors.New("disk full")
+
+// TestDiskFails lets every change fail from some time on. What was written
+// before has to be there, and nothing may hang.
+func TestDiskFails(t *testing.T) {
+	for stop := int64(20); stop < 900; stop += 37 {
+		sys, n := vfs.NewMem(), atomic.Int64{}
+		sys.Hook = func(string, string) error {
+			if n.Add(1) > stop {
+				return errDisk
+			}
+			return nil
+		}
+		db, err := OpenOn(sys, "d", tiny(Leveled))
+		ok(t, err)
+		r, m := rand.New(rand.NewPCG(uint64(stop), 1)), model{}
+		var failed error
+		var last string
+		for i := 0; failed == nil; i++ {
+			k, v := name(r.IntN(100)), name(i)
+			if failed = db.Put([]byte(k), []byte(v)); failed == nil {
+				m[k] = v
+			}
+			last = k
+		}
+		if !errors.Is(failed, errDisk) {
+			t.Fatal(failed)
+		}
+		if err := db.Put([]byte("again"), nil); err == nil || !strings.Contains(err.Error(), "opened again") {
+			t.Error(err)
+		}
+		if db.Flush() == nil || db.Compact() == nil || db.Stats().Failed == "" {
+			t.Error("goes on as if nothing had happened")
+		}
+		m.same(t, db, 100)
+		_ = db.Close()
+		sys.Hook = nil
+		if db, err = OpenOn(sys, "d", tiny(Leveled)); err != nil {
+			t.Fatal(stop, err)
+		}
+		// The write that failed may be there or not.
+		if v, err := db.Get([]byte(last)); err == nil {
+			m[last] = string(v)
+		} else {
+			delete(m, last)
+		}
+		m.same(t, db, 100)
+		ok(t, db.Close())
+	}
+}
 
 func TestCloseWhileWritersWait(t *testing.T) {
 	sys := vfs.NewMem()
