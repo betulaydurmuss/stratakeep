@@ -10,7 +10,10 @@ import (
 	"time"
 
 	"github.com/betulaydurmuss/stratakeep"
+	"github.com/betulaydurmuss/stratakeep/internal/inspect"
 	"github.com/betulaydurmuss/stratakeep/internal/levels"
+	"github.com/betulaydurmuss/stratakeep/internal/manifest"
+	sst "github.com/betulaydurmuss/stratakeep/internal/table"
 )
 
 // writes checks a report in all formats: text and Markdown have to have the
@@ -82,6 +85,22 @@ func TestPath(t *testing.T) {
 	}}
 	writes(t, func(w io.Writer, f string) error { return Path(w, f, []byte("k"), p) }, "k has a value of 3 B, 3 places", "the filter says no", "found, write 4", "1 from the cache", "level 1, run 9")
 	writes(t, func(w io.Writer, f string) error { return Path(w, f, []byte("k"), stratakeep.Path{}) }, "k is not there")
+}
+
+func TestTableFile(t *testing.T) {
+	x := &inspect.Table{Size: 3000, FilterBytes: 40, Props: sst.Props{Entries: 2, Deletes: 1, Blocks: 2, FilterBits: 10}, Blocks: []sst.BlockInfo{{Entries: 2, First: []byte("a")}, {Err: "checksum"}},
+		Entries: []inspect.Entry{{Seq: 3, Key: []byte("a"), Value: []byte("v")}, {Seq: 4, Delete: true, Key: []byte("b")}}}
+	writes(t, func(w io.Writer, f string) error { return TableFile(w, f, "x.sst", x) }, "x.sst: 2.9 KiB, 2 entries, 1 of them deletions", "10 bits per key", "checksum", "delete", "set")
+}
+
+func TestLogFile(t *testing.T) {
+	l := &inspect.Log{Size: 10, Records: 1, Writes: 1, Last: []inspect.Record{{Entries: []inspect.Entry{{Seq: 8, Key: []byte("a")}}}}, Damage: "the records end"}
+	writes(t, func(w io.Writer, f string) error { return LogFile(w, f, "x.log", l) }, "x.log: 10 B, 1 batch, 1 write", "the records end", "8")
+}
+
+func TestManifestFile(t *testing.T) {
+	list := []manifest.Edit{{Edit: levels.Edit{In: []*levels.File{file()}, Out: []uint64{3, 4}}, Log: 5, Seq: 70}, {}}
+	writes(t, func(w io.Writer, f string) error { return ManifestFile(w, f, "M", list) }, "M: 2 edits", "12 in level 1", "3, 4", "70")
 }
 
 type full struct{}
