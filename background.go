@@ -232,6 +232,9 @@ func (db *DB) flushOldest() error {
 	return nil
 }
 
+// maxManifest is the size at which a manifest is written anew.
+const maxManifest = 1 << 20
+
 // commit writes an edit to the manifest and makes the version after it the
 // current one. The caller holds mu, and calls clean after letting go of it.
 func (db *DB) commit(e manifest.Edit, also func()) (clean func(), err error) {
@@ -250,6 +253,9 @@ func (db *DB) commit(e manifest.Edit, also func()) (clean func(), err error) {
 		also()
 	}
 	clean = db.install(version)
+	if db.man.Size() > maxManifest {
+		err = db.rollManifest()
+	}
 	return clean, err
 }
 
