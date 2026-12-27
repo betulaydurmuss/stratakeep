@@ -148,3 +148,24 @@ func TestCrash(t *testing.T) {
 		}
 	}
 }
+
+func TestFaults(t *testing.T) {
+	m, broken := NewMem(), errors.New("no space")
+	f := write(t, m, "d/f", "abc")
+	m.Hook = func(op, name string) error {
+		if op == "write" && name == "d/f" {
+			return broken
+		}
+		return nil
+	}
+	if _, err := f.Write([]byte("d")); !errors.Is(err, broken) || text(t, m, "d/f") != "abc" {
+		t.Error(err)
+	}
+	c := m.Clone()
+	if err := c.Damage("d/f", 1); err != nil || text(t, c, "d/f") == "abc" || text(t, m, "d/f") != "abc" {
+		t.Error("damage", err)
+	}
+	if c.Damage("d/f", 9) == nil || c.Damage("d/x", 0) == nil {
+		t.Error("damaged nothing")
+	}
+}

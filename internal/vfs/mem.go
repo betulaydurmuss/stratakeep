@@ -1,8 +1,10 @@
 package vfs
 
 import (
+	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -247,4 +249,32 @@ func (m *Mem) Lock(name string) (io.Closer, error) {
 	}
 	m.locks[name] = true
 	return memLock{m, name}, nil
+}
+
+// Damage changes one byte of a file, as a failing disk would.
+func (m *Mem) Damage(name string, at int) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := m.names[clean(name)]
+	if n == nil {
+		return missing("damage", name)
+	}
+	if at < 0 || at >= len(n.data) {
+		return fmt.Errorf("damage %s: no byte %d", name, at)
+	}
+	n.data = slices.Clone(n.data)
+	n.data[at] ^= 0x5a
+	return nil
+}
+
+// Clone returns a copy that shares nothing with m.
+func (m *Mem) Clone() *Mem {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c := NewMem()
+	for name, n := range m.names {
+		c.names[name] = &node{slices.Clone(n.data), len(n.data)}
+	}
+	c.kept = maps.Clone(c.names)
+	return c
 }
