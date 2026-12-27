@@ -61,3 +61,13 @@ func TestExplain(t *testing.T) {
 		{"explain -format xml " + d + " plum", 1, "xml"},
 	})
 }
+
+func TestLook(t *testing.T) {
+	d := filled(t)
+	try(t, []use{
+		{"compact " + d, 0, ""},
+		{"stats " + d, 0, ""},
+		{"stats -format json " + d, 0, `"levels"`},
+		{"tables -format markdown " + d, 0, "| "},
+	})
+}
