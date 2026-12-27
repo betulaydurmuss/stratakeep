@@ -48,6 +48,20 @@ func (db *DB) note(e Event) {
 	db.opt.Log.Debug(e.Kind, "reason", e.Reason, "to", e.To, "in", len(e.In), "out", len(e.Out), "bytes", e.BytesOut, "took", e.Took)
 }
 
+// Events returns those that came after the one with this number, the oldest
+// first. Only the last 200 are kept.
+func (db *DB) Events(after uint64) []Event {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	list := []Event{}
+	for _, e := range db.events {
+		if e.ID > after {
+			list = append(list, e)
+		}
+	}
+	return list
+}
+
 // Table is one of the files of the store.
 type Table = levels.File
 
