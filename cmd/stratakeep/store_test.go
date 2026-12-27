@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -104,4 +105,16 @@ func TestLook(t *testing.T) {
 		t.Fatal(err)
 	}
 	try(t, []use{{"check " + d, 1, filepath.Base(files[0])}, {"repair " + d + " " + d + "-saved", 1, ""}})
+}
+
+func TestBenchCrash(t *testing.T) {
+	d := filled(t)
+	try(t, []use{
+		{"bench -no-sync -ops 500 -keys 500 read random", 0, "random"},
+		{"bench nothing", 1, "want one of"},
+		{"bench -dir " + d, 1, "is not empty"},
+		{"crash -writes 15 -format json", 0, `"points"`},
+		{fmt.Sprint("crash -writes ", 1<<20), 1, ""},
+		{"crash now", 2, "usage:"},
+	})
 }
