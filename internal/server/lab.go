@@ -6,6 +6,7 @@ import (
 
 	"github.com/betulaydurmuss/stratakeep"
 	"github.com/betulaydurmuss/stratakeep/internal/bench"
+	"github.com/betulaydurmuss/stratakeep/internal/crash"
 )
 
 // alone lets one experiment run at a time. They use stores of their own in
@@ -19,8 +20,9 @@ func (s *Server) alone(w http.ResponseWriter) bool {
 }
 
 const (
-	maxOps   = 200000
-	maxValue = 1000
+	maxOps    = 200000
+	maxValue  = 1000
+	maxWrites = 400
 )
 
 // load puts the same load on a store of each strategy.
@@ -73,4 +75,21 @@ func try(r *http.Request, c bench.Config, strategy string) (res bench.Result, st
 	}
 	err = db.Settle()
 	return res, db.Stats(), err
+}
+
+func (s *Server) crash(w http.ResponseWriter, r *http.Request) {
+	var c crash.Config
+	if !body(w, r, &c) {
+		return
+	}
+	if c.Writes > maxWrites {
+		answer(w, nil, errors.New("at most 400 batches"))
+		return
+	}
+	if !s.alone(w) {
+		return
+	}
+	defer s.busy.Unlock()
+	res, err := crash.Run(c)
+	answer(w, res, err)
 }

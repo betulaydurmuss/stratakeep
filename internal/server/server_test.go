@@ -137,6 +137,11 @@ func TestLab(t *testing.T) {
 	}
 	answers(t, s, "/api/load", `{"workload":"random","ops":3000000,"keys":3000}`, 422, "at most")
 	answers(t, s, "/api/load", `{"workload":"x","ops":1,"keys":1}`, 422, "want one of")
+	answers(t, s, "/api/crash", `{"writes":20,"strategy":"tiered"}`, 200, `"points":[`, `"acked"`)
+	answers(t, s, "/api/crash", `{"writes":5000}`, 422)
+	s.busy.Lock()
+	answers(t, s, "/api/crash", `{"writes":20}`, 409)
+	s.busy.Unlock()
 }
 
 func TestLive(t *testing.T) {
