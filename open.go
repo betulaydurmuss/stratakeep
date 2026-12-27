@@ -215,10 +215,26 @@ func (db *DB) begin() error {
 		return errors.Join(err, db.man.Close())
 	}
 	db.install(version)
+	db.sweep()
 	db.done.Add(2)
 	go db.flushes()
 	go db.merges()
 	return nil
+}
+
+// sweep removes files that belong to nothing: logs that are in tables, and
+// tables of merges that a crash stopped.
+func (db *DB) sweep() {
+	names, err := db.fs.List(db.dir)
+	if err != nil {
+		return
+	}
+	for _, name := range names {
+		num, ext, ok := manifest.Parse(name)
+		if ok && (ext == manifest.LogExt && num < db.log || ext == manifest.TableExt && db.tables[num] == nil) {
+			_ = db.fs.Remove(db.path(name))
+		}
+	}
 }
 
 // Recovered tells what Open found in the logs.

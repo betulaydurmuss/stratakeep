@@ -6,6 +6,8 @@ import (
 	"math/rand/v2"
 	"path/filepath"
 	"testing"
+
+	"github.com/betulaydurmuss/stratakeep/internal/vfs"
 )
 
 // tiny makes a few hundred writes go through all the levels.
@@ -183,4 +185,22 @@ func (m model) same(t *testing.T, src interface {
 	if n != len(m) {
 		t.Fatalf("scan has %d keys, want %d", n, len(m))
 	}
+}
+
+func TestFilesGoAway(t *testing.T) {
+	sys := vfs.NewMem()
+	db, err := OpenOn(sys, "d", tiny(Leveled))
+	ok(t, err)
+	for i := range 3000 {
+		ok(t, db.Put([]byte(name(i%100)), []byte(name(i))))
+	}
+	ok(t, db.Compact())
+	ok(t, db.Settle())
+	s := db.Stats()
+	names, _ := sys.List("d")
+	// CURRENT, the manifest and the log of the memtable.
+	if len(names) != s.Tables()+3 {
+		t.Errorf("%d tables, but these files: %v", s.Tables(), names)
+	}
+	ok(t, db.Close())
 }
