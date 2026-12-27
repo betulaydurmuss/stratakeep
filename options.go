@@ -55,6 +55,8 @@ type Options struct {
 	// program loses nothing, one of the machine may lose the last writes,
 	// but never one from the middle.
 	NoSync bool
+	// ReadOnly refuses writes and leaves every file as it is.
+	ReadOnly bool
 	// MustExist keeps Open from making a new store.
 	MustExist bool
 	// Log gets flushes and merges at the level debug.

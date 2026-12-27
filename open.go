@@ -49,7 +49,7 @@ func OpenOn(sys vfs.FS, dir string, opt *Options) (*DB, error) {
 		tables: map[uint64]*handle{}, snapshots: map[*Snapshot]struct{}{},
 	}
 	db.cond = sync.NewCond(&db.mu)
-	if !o.MustExist {
+	if !o.MustExist && !o.ReadOnly {
 		if err := sys.MkdirAll(dir); err != nil {
 			return nil, err
 		}
@@ -71,7 +71,7 @@ func OpenOn(sys vfs.FS, dir string, opt *Options) (*DB, error) {
 func (db *DB) open() error {
 	state, _, err := manifest.Read(db.fs, db.dir, nil)
 	if errors.Is(err, manifest.ErrNone) {
-		if db.opt.MustExist {
+		if db.opt.MustExist || db.opt.ReadOnly {
 			return fmt.Errorf("%s: %w", db.dir, err)
 		}
 		if err := db.empty(); err != nil {
@@ -98,6 +98,9 @@ func (db *DB) open() error {
 		}
 	}
 	db.install(state.Version)
+	if db.opt.ReadOnly {
+		return nil
+	}
 	return db.begin()
 }
 

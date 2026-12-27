@@ -82,6 +82,9 @@ func (db *DB) write(b *Batch, sync bool, check func() error) error {
 	if b.err != nil {
 		return b.err
 	}
+	if db.opt.ReadOnly {
+		return ErrReadOnly
+	}
 	if b.n == 0 && !sync {
 		return nil
 	}

@@ -35,6 +35,7 @@ import (
 var (
 	ErrNotFound = errors.New("key not found")
 	ErrClosed   = errors.New("the store is closed")
+	ErrReadOnly = errors.New("the store is open for reading only")
 	ErrTooLarge = errors.New("key or value too large")
 	ErrLocked   = vfs.ErrLocked
 	// ErrNoStore is returned by Open with MustExist.

@@ -107,8 +107,32 @@ func TestOptions(t *testing.T) {
 	if _, err := Open(t.TempDir(), &Options{MustExist: true}); !errors.Is(err, ErrNoStore) {
 		t.Error(err)
 	}
-	if _, err := Open(filepath.Join(t.TempDir(), "none"), &Options{MustExist: true}); !errors.Is(err, ErrNoStore) {
+	if _, err := Open(filepath.Join(t.TempDir(), "none"), &Options{ReadOnly: true}); !errors.Is(err, ErrNoStore) {
 		t.Error(err)
+	}
+}
+
+func TestReadOnly(t *testing.T) {
+	sys := vfs.NewMem()
+	db, err := OpenOn(sys, "d", nil)
+	ok(t, err)
+	ok(t, db.Put([]byte("a"), []byte("in a table")))
+	ok(t, db.Flush())
+	ok(t, db.Put([]byte("b"), []byte("in the log")))
+	ok(t, db.Close())
+	before, _ := sys.List("d")
+	db, err = OpenOn(sys, "d", &Options{ReadOnly: true})
+	ok(t, err)
+	want(t, db.Get, "a", "in a table")
+	want(t, db.Get, "b", "in the log")
+	for _, err := range []error{db.Put(nil, nil), db.Flush(), db.Compact(), db.Update(func(tx *Tx) error { tx.Put(nil, nil); return nil })} {
+		if !errors.Is(err, ErrReadOnly) {
+			t.Error(err)
+		}
+	}
+	ok(t, db.Close())
+	if after, _ := sys.List("d"); fmt.Sprint(before) != fmt.Sprint(after) {
+		t.Error("files changed:", before, after)
 	}
 }
 

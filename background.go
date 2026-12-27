@@ -387,6 +387,9 @@ func numbers(files []*levels.File) []uint64 {
 
 // Flush writes what is in memory into a table and returns when it is there.
 func (db *DB) Flush() error {
+	if db.opt.ReadOnly {
+		return ErrReadOnly
+	}
 	db.turn.Lock()
 	db.mu.Lock()
 	defer db.mu.Unlock()
@@ -442,6 +445,9 @@ func (db *DB) Compact() error {
 
 // Settle returns when there is nothing left to do in the background.
 func (db *DB) Settle() error {
+	if db.opt.ReadOnly {
+		return nil
+	}
 	db.mu.Lock()
 	defer db.mu.Unlock()
 	if !db.wait(func() bool { return len(db.waiting) == 0 && db.pick(true) == nil }) {
