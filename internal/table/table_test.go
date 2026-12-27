@@ -182,3 +182,27 @@ func TestVerify(t *testing.T) {
 		t.Error(it.Err())
 	}
 }
+
+// TestDamage changes every byte in turn. None may go unnoticed.
+func TestDamage(t *testing.T) {
+	fs := vfs.NewMem()
+	_, r := make2(t, fs, 60, small)
+	size := int(r.Size())
+	for at := range size {
+		c := fs.Clone()
+		if err := c.Damage("t.sst", at); err != nil {
+			t.Fatal(err)
+		}
+		f, _ := c.Open("t.sst")
+		r, err := Open(f, 1, nil)
+		if err != nil {
+			if !errors.Is(err, ErrCorrupt) {
+				t.Fatal(at, err)
+			}
+			continue
+		}
+		if r.Verify() == nil {
+			t.Fatalf("byte %d of %d changed without a trace", at, size)
+		}
+	}
+}
