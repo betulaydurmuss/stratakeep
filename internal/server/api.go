@@ -7,12 +7,15 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"time"
 
 	"github.com/betulaydurmuss/stratakeep"
 	"github.com/betulaydurmuss/stratakeep/internal/bench"
+	"github.com/betulaydurmuss/stratakeep/internal/inspect"
+	"github.com/betulaydurmuss/stratakeep/internal/manifest"
 )
 
 const maxBody = 1 << 20
@@ -190,4 +193,53 @@ func (s *Server) compact(w http.ResponseWriter, _ *http.Request) {
 	if s.may(w) {
 		answer(w, map[string]bool{"ok": true}, s.opt.DB.Compact())
 	}
+}
+
+func (s *Server) table(w http.ResponseWriter, r *http.Request) {
+	num, err := strconv.ParseUint(r.URL.Query().Get("num"), 10, 64)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "num: want the number of a table")
+		return
+	}
+	t, err := inspect.OpenTable(s.opt.FS, filepath.Join(s.opt.Dir, manifest.TableName(num)), 40)
+	if err != nil {
+		answer(w, nil, err)
+		return
+	}
+	for i := range t.Entries {
+		t.Entries[i].Value = t.Entries[i].Value[:min(len(t.Entries[i].Value), showValue)]
+	}
+	answer(w, t, nil)
+}
+
+// log shows the end of the newest log, and of the manifest.
+func (s *Server) log(w http.ResponseWriter, _ *http.Request) {
+	names, err := s.opt.FS.List(s.opt.Dir)
+	if err != nil {
+		answer(w, nil, err)
+		return
+	}
+	logs := []string{}
+	for _, n := range names {
+		if _, ext, ok := manifest.Parse(n); ok && ext == manifest.LogExt {
+			logs = append(logs, n)
+		}
+	}
+	out := map[string]any{"logs": logs}
+	if len(logs) > 0 {
+		l, err := inspect.OpenLog(s.opt.FS, filepath.Join(s.opt.Dir, logs[len(logs)-1]), 25, nil)
+		if err != nil {
+			answer(w, nil, err)
+			return
+		}
+		out["log"] = l
+	}
+	edits := []manifest.Edit{}
+	_, num, err := manifest.Read(s.opt.FS, s.opt.Dir, func(e manifest.Edit) {
+		if edits = append(edits, e); len(edits) > 15 {
+			edits = edits[1:]
+		}
+	})
+	out["manifest"], out["edits"] = manifest.Name(num), edits
+	answer(w, out, err)
 }

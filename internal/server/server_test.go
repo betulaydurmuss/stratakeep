@@ -121,6 +121,15 @@ func TestWrite(t *testing.T) {
 	answers(t, s, "/api/write", `{"key":"`+strings.Repeat("a", maxBody)+`"}`, 413)
 }
 
+func TestFiles(t *testing.T) {
+	s := start(t, Options{})
+	num := s.opt.DB.Stats().Levels[0].Runs[0].Files[0].Num
+	answers(t, s, fmt.Sprint("/api/table?num=", num), "", 200, `"entries":100`, `"blocks":[`, `"key":"a2V5MDA="`)
+	answers(t, s, "/api/table?num=999", "", 404, "no such file")
+	answers(t, s, "/api/table?num=x", "", 400)
+	answers(t, s, "/api/log", "", 200, `"writes":1`, "MANIFEST-", `"edits":[`)
+}
+
 func TestLive(t *testing.T) {
 	s := start(t, Options{})
 	web := httptest.NewServer(s)
