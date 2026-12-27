@@ -1,6 +1,7 @@
 package merge
 
 import (
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -62,5 +63,43 @@ func TestMerge(t *testing.T) {
 		}
 		slices.SortFunc(all, key.Compare)
 		walk(t, New(list...), all)
+	}
+}
+
+func TestChain(t *testing.T) {
+	for range 30 {
+		var all [][]byte
+		var links []Link
+		n := 0
+		for range rand.IntN(5) {
+			l := skip.New()
+			first := n + rand.IntN(9)
+			for n = first; n < first+1+rand.IntN(30); n++ {
+				for _, seq := range []uint64{2, 1} {
+					l.Add(ik(n, seq), nil)
+					all = append(all, ik(n, seq))
+				}
+			}
+			links = append(links, Link{key.User(ik(first, 0)), key.User(ik(n-1, 0)), func() (Iter, error) { return l.Iter(), nil }})
+		}
+		walk(t, NewChain(links), all)
+	}
+}
+
+func TestErrorsStop(t *testing.T) {
+	broken := errors.New("broken")
+	l := skip.New()
+	l.Add(ik(1, 1), nil)
+	c := NewChain([]Link{
+		{[]byte("0001"), []byte("0001"), func() (Iter, error) { return l.Iter(), nil }},
+		{[]byte("0002"), []byte("0002"), func() (Iter, error) { return nil, broken }},
+	})
+	a := New(c)
+	n := 0
+	for a.First(); a.Valid(); a.Next() {
+		n++
+	}
+	if n != 1 || !errors.Is(a.Err(), broken) {
+		t.Error(n, a.Err())
 	}
 }
