@@ -3,10 +3,12 @@ import { el, show } from "./dom.js";
 import { connect, leave, live, trouble } from "./live.js";
 import { store } from "./store.js";
 import { keys } from "./keys.js";
+import { tables } from "./tables.js";
 
 const pages = {
   section: ["Section", store],
   keys: ["Keys", keys],
+  tables: ["Tables", tables],
 };
 
 const main = document.getElementById("main"), core = document.getElementById("core");
