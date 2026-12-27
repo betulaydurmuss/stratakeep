@@ -64,3 +64,21 @@ func TestDamage(t *testing.T) {
 		t.Error(n, err)
 	}
 }
+
+func FuzzReader(f *testing.F) {
+	f.Add(three())
+	f.Fuzz(func(t *testing.T, b []byte) {
+		r := NewReader(b)
+		var again []byte
+		for {
+			p, err := r.Next()
+			if err != nil {
+				break
+			}
+			again = Append(again, p)
+		}
+		if !bytes.Equal(again, b[:r.Offset()]) {
+			t.Error("reads something else than was written")
+		}
+	})
+}
