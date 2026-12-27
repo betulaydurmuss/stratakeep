@@ -71,3 +71,37 @@ func TestBuildRefuses(t *testing.T) {
 		t.Error("took out nothing")
 	}
 }
+
+var lev = Config{Strategy: Leveled, Runs: 2, Base: 250, Growth: 10}
+
+func TestLeveled(t *testing.T) {
+	var cur [Count][]byte
+	for _, c := range []struct {
+		name, inputs string
+		to           int
+		run          uint64
+		move         bool
+		files        []*File
+	}{
+		{"nothing to do", "", 0, 0, false, []*File{f(1, 0, 1, "a", "b"), f(2, 1, 2, "a", "b")}},
+		{"level 0 into an empty level", "2 1", 1, 0, false, []*File{f(1, 0, 1, "a", "b"), f(2, 0, 2, "a", "b")}},
+		{"level 0 with what it touches", "5 4 1", 1, 9, false, []*File{f(4, 0, 4, "a", "b"), f(5, 0, 5, "a", "c"), f(1, 1, 9, "a", "b"), f(2, 1, 9, "d", "e")}},
+		{"one table moves", "1", 2, 0, true, []*File{f(1, 1, 9, "a", "b"), f(2, 1, 9, "d", "e"), f(3, 1, 9, "f", "g")}},
+		{"the next in turn", "2 7", 2, 8, false, []*File{f(1, 1, 9, "a", "b"), f(2, 1, 9, "d", "e"), f(3, 1, 9, "f", "g"), f(7, 2, 8, "e", "f")}},
+		{"runs of the other strategy", "3 2 1", 2, 0, false, []*File{f(1, 2, 1, "a", "b"), f(2, 2, 2, "a", "e"), f(3, 2, 3, "a", "g")}},
+	} {
+		j := lev.Pick(build(t, c.files...), &cur)
+		if c.inputs == "" {
+			if j != nil {
+				t.Error(c.name, j)
+			}
+			continue
+		}
+		if j == nil || nums(j.Inputs) != c.inputs || j.To != c.to || j.Run != c.run || j.Move != c.move || j.Reason == "" {
+			t.Errorf("%s: %+v", c.name, j)
+		}
+	}
+	if lev.Limit(1) != 250 || lev.Limit(3) != 25000 {
+		t.Error("limits")
+	}
+}
