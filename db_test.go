@@ -241,6 +241,23 @@ func TestModel(t *testing.T) {
 	})
 }
 
+// TestStrategiesTakeOver opens a store with the other strategy again and again.
+func TestStrategiesTakeOver(t *testing.T) {
+	r := rand.New(rand.NewPCG(3, 4))
+	sys, m := vfs.NewMem(), model{}
+	for i := range 12 {
+		db, err := OpenOn(sys, "d", tiny([]string{Leveled, Tiered}[i%2]))
+		ok(t, err)
+		for range 250 {
+			m.step(t, db, r, 200)
+		}
+		m.same(t, db, 200)
+		ok(t, db.Settle())
+		m.same(t, db, 200)
+		ok(t, db.Close())
+	}
+}
+
 func TestFilesGoAway(t *testing.T) {
 	sys := vfs.NewMem()
 	db, err := OpenOn(sys, "d", tiny(Leveled))
