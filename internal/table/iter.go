@@ -14,6 +14,14 @@ type Iter struct {
 	skip func(error)
 }
 
+// Good returns an iterator that leaves out blocks that cannot be read, and
+// tells skip about each. It is there to save what can be saved.
+func (r *Reader) Good(skip func(error)) *Iter {
+	it := r.Iter(false)
+	it.skip = skip
+	return it
+}
+
 // nothing is a block without entries.
 var nothing = []byte{0, 0, 0, 0}
 

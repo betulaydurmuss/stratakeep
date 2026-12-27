@@ -206,3 +206,29 @@ func TestDamage(t *testing.T) {
 		}
 	}
 }
+
+func TestGood(t *testing.T) {
+	fs := vfs.NewMem()
+	p, r := make2(t, fs, 500, small)
+	list, _ := r.Blocks(nil)
+	lost := 0
+	for _, i := range []int{0, 4, 5, len(list) - 1} {
+		if err := fs.Damage("t.sst", int(list[i].Offset)+3); err != nil {
+			t.Fatal(err)
+		}
+		lost += list[i].Entries
+	}
+	skipped, got := 0, 0
+	it := reopen(t, fs).Good(func(err error) {
+		if !errors.Is(err, ErrCorrupt) {
+			t.Error(err)
+		}
+		skipped++
+	})
+	for it.First(); it.Valid(); it.Next() {
+		got++
+	}
+	if skipped != 4 || got != int(p.Entries)-lost || it.Err() != nil {
+		t.Error(skipped, got, it.Err())
+	}
+}
