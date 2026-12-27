@@ -93,3 +93,22 @@ func TestEmpty(t *testing.T) {
 		}
 	}
 }
+
+func FuzzIter(f *testing.F) {
+	f.Add(build(20, 4), 3)
+	f.Fuzz(func(t *testing.T, b []byte, n int) {
+		it, err := NewIter(b)
+		if err != nil {
+			return
+		}
+		steps := 0
+		for it.First(); it.Valid(); it.Next() {
+			if steps++; steps > len(b) {
+				t.Fatal("does not end")
+			}
+		}
+		it.SeekGE(k(n))
+		it.SeekLT(k(n))
+		it.Last()
+	})
+}
