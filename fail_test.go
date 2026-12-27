@@ -95,3 +95,65 @@ func TestCloseWhileWritersWait(t *testing.T) {
 	close(release)
 	ok(t, <-closed)
 }
+
+func damagedStore(t *testing.T) *vfs.Mem {
+	t.Helper()
+	sys := vfs.NewMem()
+	db, err := OpenOn(sys, "d", tiny(Leveled))
+	ok(t, err)
+	for i := range 200 {
+		ok(t, db.Put([]byte(name(i)), []byte(name(i))))
+	}
+	ok(t, db.Compact())
+	ok(t, db.Put([]byte("log"), []byte("only")))
+	ok(t, db.Close())
+	return sys
+}
+
+func find(t *testing.T, sys *vfs.Mem, ext string) string {
+	t.Helper()
+	names, _ := sys.List("d")
+	for _, n := range names {
+		if strings.HasSuffix(n, ext) {
+			return "d/" + n
+		}
+	}
+	t.Fatal("no file", ext)
+	return ""
+}
+
+func TestDamagedTable(t *testing.T) {
+	sys := damagedStore(t)
+	name0 := find(t, sys, ".sst")
+	ok(t, sys.Damage(name0, 20))
+	db, err := OpenOn(sys, "d", tiny(Leveled))
+	ok(t, err)
+	if _, err := db.Get([]byte(name(0))); !errors.Is(err, ErrCorrupt) || !strings.Contains(err.Error(), name0[2:]) {
+		t.Error(err)
+	}
+	want(t, db.Get, name(199), name(199))
+	if err := db.Scan(nil, nil, func(_, _ []byte) error { return nil }); !errors.Is(err, ErrCorrupt) {
+		t.Error(err)
+	}
+	if err := db.Compact(); !errors.Is(err, ErrCorrupt) {
+		t.Error("merged a damaged table", err)
+	}
+	ok(t, db.Close())
+}
+
+func TestMissingFiles(t *testing.T) {
+	for _, ext := range []string{".sst", manifest.Current} {
+		sys := damagedStore(t)
+		ok(t, sys.Remove(find(t, sys, ext)))
+		if _, err := OpenOn(sys, "d", nil); !errors.Is(err, ErrCorrupt) {
+			t.Error(ext, err)
+		}
+	}
+	// A later log without the one that the manifest asks for.
+	sys := damagedStore(t)
+	log := find(t, sys, ".log")
+	ok(t, sys.Rename(log, "d/999999.log"))
+	if _, err := OpenOn(sys, "d", nil); !errors.Is(err, ErrCorrupt) {
+		t.Error("log", err)
+	}
+}
