@@ -77,7 +77,7 @@ func TestBasics(t *testing.T) {
 		t.Error("opened twice", err)
 	}
 	ok(t, db.Close())
-	for _, err := range []error{db.Close(), db.Put(nil, nil), db.Flush(), db.Settle()} {
+	for _, err := range []error{db.Close(), db.Put(nil, nil), db.Flush(), db.Compact(), db.Settle()} {
 		if !errors.Is(err, ErrClosed) {
 			t.Error(err)
 		}
@@ -124,6 +124,7 @@ func TestTooLarge(t *testing.T) {
 	gone(t, db.Get, "a")
 	big := make([]byte, 5<<20)
 	ok(t, db.Put([]byte("big"), big))
+	ok(t, db.Compact())
 	if v, err := db.Get([]byte("big")); err != nil || len(v) != len(big) {
 		t.Error(len(v), err)
 	}

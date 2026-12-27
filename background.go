@@ -408,6 +408,28 @@ func closedIf(closed bool) error {
 	return nil
 }
 
+// Compact merges all tables into one run, without anything that was deleted
+// or replaced.
+func (db *DB) Compact() error {
+	if err := db.Flush(); err != nil {
+		return err
+	}
+	db.merging.Lock()
+	defer db.merging.Unlock()
+	db.mu.Lock()
+	j := db.opt.levels().Whole(db.state.version)
+	db.mu.Unlock()
+	if j == nil {
+		return nil
+	}
+	err := db.merge(j)
+	if errors.Is(err, errStopped) {
+		return ErrClosed
+	}
+	db.report(err)
+	return err
+}
+
 // Settle returns when there is nothing left to do in the background.
 func (db *DB) Settle() error {
 	db.mu.Lock()
